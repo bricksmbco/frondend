@@ -14,25 +14,16 @@ import {
   Tooltip,
   useTheme,
   useMediaQuery,
-  Grid,
   Chip,
   Alert,
   Divider,
-  List,
-  ListItem,
-  ListItemText,
-  ListItemSecondaryAction,
-  FormControl,
-  FormLabel,
-  RadioGroup,
-  FormControlLabel,
-  Radio,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
+  Grid,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import {
@@ -77,7 +68,6 @@ export const ProductsPage = () => {
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [searchText, setSearchText] = useState('');
   const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
 
   // Price dialog state

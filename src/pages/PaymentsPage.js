@@ -26,9 +26,6 @@ import {
   Add as AddIcon,
   Search as SearchIcon,
   Visibility as ViewIcon,
-  Payments as PaymentIcon,
-  AccountBalanceWallet as WalletIcon,
-  TrendingUp as TrendingUpIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -51,7 +48,6 @@ const paymentSchema = yup.object({
 
 const PAYMENT_MODES = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'];
 const PAYMENT_TYPES = ['ORDER_PAYMENT', 'ADVANCE', 'REFUND'];
-const PAYMENT_STATUSES = ['COMPLETED', 'PENDING', 'CANCELLED', 'REVERSED'];
 
 // Fallback sample orders (API endpoint not yet implemented in backend)
 const SAMPLE_ORDERS = [
@@ -131,8 +127,6 @@ export const PaymentsPage = () => {
       remarks: '',
     },
   });
-
-  const selectedCustomerId = watch('customerId');
 
   // Load customers and orders for dropdowns
   useEffect(() => {

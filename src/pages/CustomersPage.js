@@ -108,7 +108,7 @@ export const CustomersPage = () => {
 
   useEffect(() => {
     loadCustomers();
-  }, [paginationModel, searchText, showAll, enqueueSnackbar]);
+  }, [paginationModel, searchText, showAll, enqueueSnackbar, loadCustomers]);
 
   const onSubmit = async (data) => {
     try {

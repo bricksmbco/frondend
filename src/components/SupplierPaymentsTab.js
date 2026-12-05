@@ -3,10 +3,8 @@ import { Box, Typography, Paper, CircularProgress, Alert } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import { paymentApi, coalApi } from '../services/api';
 import { useSnackbar } from 'notistack';
-import { useAuth } from '../contexts/AuthContext';
 
 const SupplierPaymentsTab = ({ supplierId, purchaseId }) => {
-  const { hasEntitlement } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);

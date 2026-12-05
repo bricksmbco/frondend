@@ -38,7 +38,6 @@ import { capitalApi } from '../services/capitalApi';
 
 const INVESTMENT_TYPES = ['SHARE', 'LOAN', 'PARTNERSHIP', 'OTHER'];
 const PAYMENT_MODES = ['CASH', 'CHEQUE', 'BANK_TRANSFER', 'UPI', 'OTHER'];
-const STATUSES = ['ACTIVE', 'COMPLETED', 'CANCELLED'];
 
 const getTypeLabel = (type) => {
   const labels = {
@@ -118,7 +117,6 @@ export const CapitalPage = () => {
     handleSubmit,
     formState: { errors },
     reset,
-    setValue,
   } = useForm({
     resolver: yupResolver(schema),
     defaultValues: {

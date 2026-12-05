@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -6,7 +6,6 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
-  TextField,
   Container,
   Paper,
   Typography,
@@ -27,7 +26,6 @@ import {
   GetApp as DownloadIcon,
   RestartAlt as RestoreIcon,
   Refresh as RefreshIcon,
-  Upload as UploadIcon,
 } from '@mui/icons-material';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
@@ -43,13 +41,12 @@ export const BackupPage = () => {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
-  const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [restoreFilename, setRestoreFilename] = useState('');
 
   const canAccess = hasEntitlement('DB_BACKUP');
 
-  const loadBackups = async () => {
+  const loadBackups = useCallback(async () => {
     try {
       setLoading(true);
       const response = await backupApi.list();
@@ -59,18 +56,18 @@ export const BackupPage = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [enqueueSnackbar]);
 
   useEffect(() => {
     if (canAccess) {
       loadBackups();
     }
-  }, [canAccess]);
+  }, [canAccess, loadBackups]);
 
   const handleCreateBackup = async () => {
     try {
       setLoading(true);
-      const response = await backupApi.backup();
+      await backupApi.backup();
       enqueueSnackbar('Database backup created successfully', { variant: 'success' });
       await loadBackups();
     } catch (error) {
