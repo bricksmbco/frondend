@@ -398,3 +398,5 @@ This project is part of the Brick Kiln Management System.
 
 Frontend Version: 1.0.0
 Last Updated: September 27, 2026
+#   f r o n d e n d  
+ 
