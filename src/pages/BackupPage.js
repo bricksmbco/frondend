@@ -110,10 +110,10 @@ export const BackupPage = () => {
     }
   };
 
-  const handleOpenRestore = (filename) => {
-    setRestoreFilename(filename);
-    setConfirmDialogOpen(true);
-  };
+  // const handleOpenRestore = (filename) => {
+//   setRestoreFilename(filename);
+//   setConfirmDialogOpen(true);
+// };
 
   const handleConfirmRestore = async () => {
     try {

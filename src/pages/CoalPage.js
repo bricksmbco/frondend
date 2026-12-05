@@ -71,55 +71,6 @@ const consumptionSchema = yup.object({
   remarks: yup.string(),
 });
 
-const StatCard = ({ icon, label, value, color, trend }) => {
-  const theme = useTheme();
-  return (
-    <Paper
-      sx={{
-        p: 2,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 2,
-        borderRadius: 2,
-        boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-        borderLeft: `4px solid ${color.main}`,
-        height: '100%',
-      }}
-    >
-      <Box
-        sx={{
-          width: 48,
-          height: 48,
-          borderRadius: '50%',
-          bgcolor: `${color.main}15`,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: color.main,
-          flexShrink: 0,
-        }}
-      >
-        {icon}
-      </Box>
-      <Box sx={{ minWidth: 0 }}>
-        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.25 }}>
-          {label}
-        </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-          <Typography variant="h6" sx={{ fontWeight: 700, color: 'text.primary' }}>
-            {value}
-          </Typography>
-          {trend && (
-            trend === 'up'
-              ? <TrendingUpIcon sx={{ fontSize: 16, color: 'success.main' }} />
-              : <TrendingDownIcon sx={{ fontSize: 16, color: 'error.main' }} />
-          )}
-        </Box>
-      </Box>
-    </Paper>
-  );
-};
-
 export const CoalPage = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -174,7 +125,7 @@ export const CoalPage = () => {
     if (total > 0) {
       resetPurchase((formValues) => ({ ...formValues, totalAmount: total }));
     }
-  }, [watchQuantityTons, watchPricePerTon, watchTransportCost, watchLoadingCost]);
+  }, [watchQuantityTons, watchPricePerTon, watchTransportCost, watchLoadingCost, resetPurchase]);
 
   const [openConsumptionDialog, setOpenConsumptionDialog] = useState(false);
   const {
@@ -193,13 +144,6 @@ export const CoalPage = () => {
       remarks: '',
     },
   });
-
-  useEffect(() => {
-    loadPurchases();
-    loadConsumptions();
-    loadStock();
-    loadSuppliers();
-  }, [paginationModel, searchText, tabValue]);
 
   const loadPurchases = async () => {
     if (tabValue !== 0) return;
@@ -244,6 +188,13 @@ export const CoalPage = () => {
       enqueueSnackbar('Failed to load suppliers', { variant: 'error' });
     }
   };
+
+  useEffect(() => {
+    loadPurchases();
+    loadConsumptions();
+    loadStock();
+    loadSuppliers();
+  }, [paginationModel, searchText, tabValue]);
 
   const onSubmitPurchase = async (data) => {
     try {
@@ -306,7 +257,10 @@ export const CoalPage = () => {
     }
   };
 
-  const handleDeletePurchase = confirmDeletePurchase;
+  const handleDeletePurchase = (id) => {
+    setDeletingId(id);
+    setDeleteDialogOpen(true);
+  };
 
   const cancelDeletePurchase = () => {
     setDeleteDialogOpen(false);
@@ -439,38 +393,162 @@ export const CoalPage = () => {
       {stock && (
         <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={6} sm={3}>
-            <StatCard
-              icon={<InventoryIcon />}
-              label="Opening Stock"
-              value={`${Number(stock.openingStockTons)?.toFixed(2)} t`}
-              color={theme.palette.info}
-            />
+            <Paper
+              sx={{
+                p: 2,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 2,
+                borderRadius: 2,
+                boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+                borderLeft: `4px solid ${theme.palette.info.main}`,
+                height: '100%',
+              }}
+            >
+              <Box
+                sx={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: '50%',
+                  bgcolor: `${theme.palette.info.main}15`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: theme.palette.info.main,
+                  flexShrink: 0,
+                }}
+              >
+                <InventoryIcon />
+              </Box>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.25 }}>
+                  Opening Stock
+                </Typography>
+                <Typography variant="h6" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                  {Number(stock.openingStockTons)?.toFixed(2)} t
+                </Typography>
+              </Box>
+            </Paper>
           </Grid>
           <Grid item xs={6} sm={3}>
-            <StatCard
-              icon={<TruckIcon />}
-              label="Total Purchased"
-              value={`${Number(stock.totalPurchasedTons)?.toFixed(2)} t`}
-              color={theme.palette.success}
-              trend="up"
-            />
+            <Paper
+              sx={{
+                p: 2,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 2,
+                borderRadius: 2,
+                boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+                borderLeft: `4px solid ${theme.palette.success.main}`,
+                height: '100%',
+              }}
+            >
+              <Box
+                sx={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: '50%',
+                  bgcolor: `${theme.palette.success.main}15`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: theme.palette.success.main,
+                  flexShrink: 0,
+                }}
+              >
+                <TruckIcon />
+              </Box>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.25 }}>
+                  Total Purchased
+                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  <Typography variant="h6" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                    {Number(stock.totalPurchasedTons)?.toFixed(2)} t
+                  </Typography>
+                  <TrendingUpIcon sx={{ fontSize: 16, color: 'success.main' }} />
+                </Box>
+              </Box>
+            </Paper>
           </Grid>
           <Grid item xs={6} sm={3}>
-            <StatCard
-              icon={<FactoryIcon />}
-              label="Total Consumed"
-              value={`${Number(stock.totalConsumedTons)?.toFixed(2)} t`}
-              color={theme.palette.warning}
-              trend="down"
-            />
+            <Paper
+              sx={{
+                p: 2,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 2,
+                borderRadius: 2,
+                boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+                borderLeft: `4px solid ${theme.palette.warning.main}`,
+                height: '100%',
+              }}
+            >
+              <Box
+                sx={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: '50%',
+                  bgcolor: `${theme.palette.warning.main}15`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: theme.palette.warning.main,
+                  flexShrink: 0,
+                }}
+              >
+                <FactoryIcon />
+              </Box>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.25 }}>
+                  Total Consumed
+                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  <Typography variant="h6" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                    {Number(stock.totalConsumedTons)?.toFixed(2)} t
+                  </Typography>
+                  <TrendingDownIcon sx={{ fontSize: 16, color: 'error.main' }} />
+                </Box>
+              </Box>
+            </Paper>
           </Grid>
           <Grid item xs={6} sm={3}>
-            <StatCard
-              icon={<WalletIcon />}
-              label="Closing Stock"
-              value={`${Number(stock.closingStockTons)?.toFixed(2)} t`}
-              color={stock.closingStockTons < 10 ? theme.palette.error : theme.palette.primary}
-            />
+            <Paper
+              sx={{
+                p: 2,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 2,
+                borderRadius: 2,
+                boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+                borderLeft: `4px solid ${(stock.closingStockTons < 10 ? theme.palette.error : theme.palette.primary).main}`,
+                height: '100%',
+              }}
+            >
+              <Box
+                sx={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: '50%',
+                  bgcolor: `${(stock.closingStockTons < 10 ? theme.palette.error : theme.palette.primary).main}15`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: (stock.closingStockTons < 10 ? theme.palette.error : theme.palette.primary).main,
+                  flexShrink: 0,
+                }}
+              >
+                <WalletIcon />
+              </Box>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.25 }}>
+                  Closing Stock
+                </Typography>
+                <Typography variant="h6" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                  {Number(stock.closingStockTons)?.toFixed(2)} t
+                </Typography>
+              </Box>
+            </Paper>
           </Grid>
         </Grid>
       )}
@@ -569,7 +647,7 @@ export const CoalPage = () => {
                 <Controller name="supplierId" control={purchaseControl} render={({ field }) => (
                   <FormControl fullWidth error={!!purchaseErrors.supplierId}>
                     <InputLabel>Supplier *</InputLabel>
-                    <Select {...field} label="Supplier *" onChange={(e) => field.onChange(e.target.value)} value={field.value}>
+                    <Select {...field} label="Supplier *" onChange={(e) => field.onChange(e.target.value)} value={field.value || ''}>
                       <MenuItem value="">Select Supplier</MenuItem>
                       {suppliers.map((s) => (<MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>))}
                     </Select>
@@ -606,67 +684,12 @@ export const CoalPage = () => {
                     inputProps={{ type: 'number', step: '0.01' }} onChange={(e) => field.onChange(e.target.value ? parseFloat(e.target.value) : '')} />
                 )} />
               </Grid>
-              <Grid item xs={12} sm={6}>
-                <Controller name="paidAmount" control={purchaseControl} render={({ field }) => (
-                  <TextField
-                    {...field}
-                    label="Paid Amount (₹)"
-                    type="number"
-                    fullWidth
-                    error={!!purchaseErrors.paidAmount}
-                    helperText={purchaseErrors.paidAmount?.message}
-                    inputProps={{ step: '0.01', min: '0' }}
-                    onChange={(e) => field.onChange(e.target.value ? parseFloat(e.target.value) : 0)}
-                    value={field.value || ''}
-                  />
-                )} />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <Controller name="paymentMode" control={purchaseControl} render={({ field }) => (
-                  <FormControl fullWidth error={!!purchaseErrors.paymentMode}>
-                    <InputLabel>Payment Mode</InputLabel>
-                    <Select
-                      {...field}
-                      label="Payment Mode"
-                      onChange={(e) => field.onChange(e.target.value)}
-                    >
-                      <MenuItem value="CASH">Cash</MenuItem>
-                      <MenuItem value="UPI">UPI</MenuItem>
-                      <MenuItem value="BANK_TRANSFER">Bank Transfer</MenuItem>
-                      <MenuItem value="OTHER">Other</MenuItem>
-                    </Select>
-                    {purchaseErrors.paymentMode && (
-                      <Typography variant="caption" color="error">
-                        {purchaseErrors.paymentMode.message}
-                      </Typography>
-                    )}
-                  </FormControl>
-                )} />
-              </Grid>
             </Grid>
 
             <Divider />
             <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
               Transport & Notes
             </Typography>
-            <Grid container spacing={2}>
-              <Grid item xs={12} sm={6}>
-                <Controller name="truckNumber" control={purchaseControl} render={({ field }) => (
-                  <TextField {...field} label="Truck Number" fullWidth />
-                )} />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <Controller name="remarks" control={purchaseControl} render={({ field }) => (
-                  <TextField {...field} label="Remarks" multiline rows={2} fullWidth />
-                )} />
-              </Grid>
-            </Grid>
-
-            <Divider />
-            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
-              Transport & Notes
-            </Typography>
-
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
                 <Controller name="truckNumber" control={purchaseControl} render={({ field }) => (
