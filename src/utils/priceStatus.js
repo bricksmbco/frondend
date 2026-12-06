@@ -8,7 +8,13 @@
 // Uses the backend `active` flag when present, and falls back to the
 // effectiveFrom/effectiveTo dates so it works for both response shapes.
 
-const today = () => new Date().toISOString().split('T')[0]; // YYYY-MM-DD (local)
+// Local calendar date (YYYY-MM-DD) — matches the server's IST-based
+// "today" instead of drifting up to 5.5h off with a UTC-based date.
+const today = () => {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 export const getPriceStatus = (price) => {
   if (price == null) return { label: '—', color: 'default' };
