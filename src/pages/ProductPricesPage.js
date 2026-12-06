@@ -42,6 +42,7 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
 import { productApi } from '../services/api';
+import { getPriceStatus } from '../utils/priceStatus';
 
 const productSchema = yup.object({
   productCode: yup.string().required('Product code is required').max(50),
@@ -418,8 +419,8 @@ export const ProductPricesPage = () => {
                         <TableCell>₹{price.pricePerBrick?.toFixed(4)}</TableCell>
                         <TableCell>
                           <Chip
-                            label={price.active ? 'Active' : 'Expired'}
-                            color={price.active ? 'success' : 'default'}
+                            label={getPriceStatus(price).label}
+                            color={getPriceStatus(price).color}
                             size="small"
                           />
                         </TableCell>
