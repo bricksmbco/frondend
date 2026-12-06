@@ -112,7 +112,6 @@ export const PaymentsPage = () => {
     handleSubmit,
     formState: { errors },
     reset,
-    watch,
   } = useForm({
     resolver: yupResolver(paymentSchema),
     defaultValues: {

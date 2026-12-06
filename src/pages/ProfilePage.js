@@ -8,7 +8,6 @@ import {
   Button,
   Grid,
   useTheme,
-  useMediaQuery,
   Divider,
   Switch,
   FormControlLabel,
@@ -314,7 +313,6 @@ export const ProfilePage = () => {
 
 export const SettingsPage = () => {
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { enqueueSnackbar } = useSnackbar();
   const [loading, setLoading] = useState(false);
   const [notificationSettings, setNotificationSettings] = useState({

@@ -23,14 +23,12 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Grid,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import {
   Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
-  Search as SearchIcon,
   PriceCheck as PriceIcon,
   Close as CloseIcon,
 } from '@mui/icons-material';

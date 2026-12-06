@@ -24,7 +24,6 @@ import {
 import { DataGrid } from '@mui/x-data-grid';
 import {
   Add as AddIcon,
-  Delete as DeleteIcon,
   Search as SearchIcon,
   Cancel as CancelIcon,
   PictureAsPdf as PdfIcon,

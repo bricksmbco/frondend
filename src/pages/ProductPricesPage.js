@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -25,16 +25,12 @@ import {
   Grid,
   Card,
   CardContent,
-  Collapse,
-  Stack,
-  Badge,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import {
   Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
-  PriceCheck as PriceIcon,
   AddCircle as AddCircleIcon,
   RemoveCircle as RemoveCircleIcon,
   ExpandMore as ExpandMoreIcon,
@@ -89,11 +85,7 @@ export const ProductPricesPage = () => {
     defaultValues: { pricePerTrolley: '', effectiveFrom: '', effectiveTo: '' },
   });
 
-  useEffect(() => {
-    loadProducts();
-  }, []);
-
-  const loadProducts = async () => {
+  const loadProducts = useCallback(async () => {
     try {
       setLoading(true);
       const res = await productApi.getAll({ activeOnly: false });
@@ -103,7 +95,11 @@ export const ProductPricesPage = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [enqueueSnackbar]);
+
+  useEffect(() => {
+    loadProducts();
+  }, [loadProducts]);
 
   // ── Product CRUD ──
   const handleOpenProductDialog = (product = null) => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -85,8 +85,9 @@ export const CoalPage = () => {
   const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
 
   const [openPurchaseDialog, setOpenPurchaseDialog] = useState(false);
-  const [openPaymentDialog, setOpenPaymentDialog] = useState(false);
-  const [selectedPurchase, setSelectedPurchase] = useState(null);
+  // The dialog values are not yet wired to JSX; keep the setters used below
+  const [, setOpenPaymentDialog] = useState(false);
+  const [, setSelectedPurchase] = useState(null);
   const {
     control: purchaseControl,
     handleSubmit: handlePurchaseSubmit,
@@ -145,7 +146,7 @@ export const CoalPage = () => {
     },
   });
 
-  const loadPurchases = async () => {
+  const loadPurchases = useCallback(async () => {
     if (tabValue !== 0) return;
     try {
       setLoading(true);
@@ -156,9 +157,9 @@ export const CoalPage = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [tabValue, paginationModel, searchText, enqueueSnackbar]);
 
-  const loadConsumptions = async () => {
+  const loadConsumptions = useCallback(async () => {
     if (tabValue !== 1) return;
     try {
       setLoading(true);
@@ -169,32 +170,32 @@ export const CoalPage = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [tabValue, paginationModel, searchText, enqueueSnackbar]);
 
-  const loadStock = async () => {
+  const loadStock = useCallback(async () => {
     try {
       const response = await coalApi.getStock();
       setStock(response.data.data);
     } catch (error) {
       enqueueSnackbar('Failed to load stock', { variant: 'error' });
     }
-  };
+  }, [enqueueSnackbar]);
 
-  const loadSuppliers = async () => {
+  const loadSuppliers = useCallback(async () => {
     try {
       const response = await supplierApi.getAll(0, 200, '');
       setSuppliers(response.data.data?.content || []);
     } catch (error) {
       enqueueSnackbar('Failed to load suppliers', { variant: 'error' });
     }
-  };
+  }, [enqueueSnackbar]);
 
   useEffect(() => {
     loadPurchases();
     loadConsumptions();
     loadStock();
     loadSuppliers();
-  }, [paginationModel, searchText, tabValue]);
+  }, [loadPurchases, loadConsumptions, loadStock, loadSuppliers, paginationModel, searchText, tabValue]);
 
   const onSubmitPurchase = async (data) => {
     try {

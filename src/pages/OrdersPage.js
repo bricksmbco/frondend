@@ -89,12 +89,6 @@ const SAMPLE_ORDERS = [
 
 const ORDER_STATUSES = ['Pending', 'Processing', 'Ready for Dispatch', 'Dispatched', 'Completed', 'Cancelled'];
 
-const SAMPLE_CUSTOMERS = [
-  { id: 'CUST-001', name: 'ABC Construction' },
-  { id: 'CUST-002', name: 'XYZ Builders' },
-  { id: 'CUST-003', name: 'PQR Industries' },
-];
-
 const getStatusColor = (status) => {
   switch (status) {
     case 'Completed':

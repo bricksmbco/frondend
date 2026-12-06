@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -89,7 +89,7 @@ export const CustomersPage = () => {
   });
 
   // Load customers
-  const loadCustomers = async () => {
+  const loadCustomers = useCallback(async () => {
     try {
       setLoading(true);
       const activeParam = showAll ? null : true;
@@ -104,7 +104,7 @@ export const CustomersPage = () => {
       enqueueSnackbar('Failed to load customers', { variant: 'error' });
       setLoading(false);
     }
-  };
+  }, [showAll, paginationModel, searchText, enqueueSnackbar]);
 
   useEffect(() => {
     loadCustomers();
@@ -174,14 +174,6 @@ export const CustomersPage = () => {
   const cancelDelete = () => {
     setDeleteDialogOpen(false);
     setDeletingId(null);
-  };
-
-  const handleShowAllChange = () => {
-    setShowAll(prev => {
-      const newVal = !prev;
-      console.log('showAll toggled:', prev, '->', newVal);
-      return newVal;
-    });
   };
 
   const handleToggleStatus = async (id, currentStatus) => {
