@@ -2,10 +2,12 @@ import axios from 'axios';
 
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8082/api';
+// Render's free tier sleeps; give the first request enough time to wake the service.
+const API_TIMEOUT = parseInt(process.env.REACT_APP_API_TIMEOUT || '30000', 10);
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 10000,
+  timeout: API_TIMEOUT,
 });
 
 // Add token to requests
