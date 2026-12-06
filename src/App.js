@@ -26,6 +26,8 @@ import RentPage from './pages/RentPage';
 import SuppliersPage from './pages/SuppliersPage';
 import BackupPage from './pages/BackupPage';
 import CapitalPage from './pages/CapitalPage';
+import UsersPage from './pages/UsersPage';
+import RolesPage from './pages/RolesPage';
 
 // Protected Route Component
 const ProtectedRoute = ({ children }) => {
@@ -78,6 +80,26 @@ const AppRoutes = () => {
           <ProtectedRoute>
             <Layout>
               <EmployeesPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/users"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <UsersPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/roles"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <RolesPage />
             </Layout>
           </ProtectedRoute>
         }

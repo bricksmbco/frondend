@@ -44,6 +44,8 @@ const DRAWER_WIDTH = 260;
 const menuItems = [
   { label: 'Dashboard', icon: <DashboardIcon />, path: '/dashboard', entitlement: 'DASHBOARD_VIEW' },
   { label: 'Employees', icon: <PeopleIcon />, path: '/employees', entitlement: 'EMPLOYEE_VIEW' },
+  { label: 'Users', icon: <PeopleIcon />, path: '/users', entitlement: 'USER_VIEW' },
+  { label: 'Roles', icon: <PeopleIcon />, path: '/roles', entitlement: 'ROLE_MANAGE' },
   { label: 'Customers', icon: <PeopleIcon />, path: '/customers', entitlement: 'CUSTOMER_VIEW' },
   { label: 'Products', icon: <InventoryIcon />, path: '/products', entitlement: 'PRODUCT_VIEW' },
   { label: 'Products & Prices', icon: <PriceCheckIcon />, path: '/products/prices', entitlement: 'PRODUCT_VIEW' },
