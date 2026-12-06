@@ -53,6 +53,33 @@ export const employeeApi = {
   addSkills: (id, skills) => api.post(`/employees/${id}/skills`, { skills }),
 };
 
+// User Account APIs (login credentials, tied 1:1 to an employee)
+export const userApi = {
+  create: (data) => api.post('/users', data),
+  getAll: () => api.get('/users'),
+  getById: (id) => api.get(`/users/${id}`),
+  enable: (id) => api.patch(`/users/${id}/enable`),
+  disable: (id) => api.patch(`/users/${id}/disable`),
+  assignRoles: (id, roleNames) => api.post(`/users/${id}/roles`, { roleNames }),
+  changePassword: (id, data) => api.post(`/users/${id}/change-password`, data),
+};
+
+// Role APIs (bundles of entitlements)
+export const roleApi = {
+  create: (data) => api.post('/roles', data),
+  getAll: () => api.get('/roles'),
+  getById: (id) => api.get(`/roles/${id}`),
+  update: (id, data) => api.put(`/roles/${id}`, data),
+  assignEntitlements: (id, entitlementCodes) =>
+    api.post(`/roles/${id}/entitlements`, { entitlementCodes }),
+};
+
+// Entitlement catalog (the permission strings a role can be granted)
+export const entitlementApi = {
+  getAll: (module = '') =>
+    api.get('/entitlements', { params: module ? { module } : {} }),
+};
+
 // Supplier APIs
 export const supplierApi = {
   create: (data) => api.post('/suppliers', data),
