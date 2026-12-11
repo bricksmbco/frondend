@@ -153,15 +153,30 @@ export const paymentApi = {
 
 // Inventory APIs
 export const inventoryApi = {
-  getStock: () => api.get('/inventory'),
+  getStock: () => api.get('/inventory/stocks'),
   getTransactions: (page = 0, size = 20) =>
     api.get('/inventory/transactions', { params: { page, size } }),
+  getLocations: () => api.get('/inventory/locations'),
+  adjustStock: (productId, locationId, quantityDelta, reason = '') =>
+    api.put(`/inventory/stocks/${productId}/location/${locationId}/adjust`, null, {
+      params: { quantityDelta, reason }
+    }),
+  addStock: (productId, locationId, quantityBricks, notes = 'Initial stock') =>
+    api.post(`/inventory/stocks/${productId}/location/${locationId}`, null, {
+      params: { quantityBricks, notes }
+    }),
 };
 
 // Production APIs
 export const productionApi = {
   createBatch: (data) => api.post('/production/batches', data),
   getBatchById: (id) => api.get(`/production/batches/${id}`),
+  getAll: (page = 0, size = 20) =>
+    api.get('/production/batches', { params: { page, size } }),
+  updateStatus: (id, status) =>
+    api.patch(`/production/batches/${id}/status`, null, { params: { status } }),
+  updateStage: (id, stage) =>
+    api.patch(`/production/batches/${id}/stage`, null, { params: { stage } }),
 };
 
 // Dispatch APIs
@@ -169,6 +184,10 @@ export const dispatchApi = {
   create: (data) => api.post('/dispatches', data),
   getAll: (page = 0, size = 20) =>
     api.get('/dispatches', { params: { page, size } }),
+  getById: (id) => api.get(`/dispatches/${id}`),
+  updateStatus: (id, status) =>
+    api.patch(`/dispatches/${id}/status`, { status }),
+  delete: (id) => api.delete(`/dispatches/${id}`),
 };
 
 // Coal APIs

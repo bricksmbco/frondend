@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Button,
@@ -27,60 +27,14 @@ import {
   Delete as DeleteIcon,
   Search as SearchIcon,
   WarningAmber as WarningIcon,
+  LocalTransport as TransportIcon,
 } from '@mui/icons-material';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
-
-const inventorySchema = yup.object({
-  productId: yup.string().required('Product is required'),
-  quantity: yup.number().min(0, 'Quantity must be positive').required('Quantity is required'),
-  warehouseLocation: yup.string().max(100),
-  batchNumber: yup.string().max(50),
-  manufacturingDate: yup.date(),
-  expiryDate: yup.date(),
-});
-
-const SAMPLE_INVENTORY = [
-  {
-    id: 1,
-    productCode: 'PROD-001',
-    productName: 'Standard Brick',
-    quantity: 50000,
-    reorderLevel: 10000,
-    warehouseLocation: 'A-01-001',
-    batchNumber: 'BATCH-2026-001',
-    manufacturingDate: '2026-08-15',
-    expiryDate: null,
-    lastUpdated: '2026-09-20',
-  },
-  {
-    id: 2,
-    productCode: 'PROD-002',
-    productName: 'Fire Brick',
-    quantity: 8500,
-    reorderLevel: 2000,
-    warehouseLocation: 'A-02-001',
-    batchNumber: 'BATCH-2026-002',
-    manufacturingDate: '2026-08-20',
-    expiryDate: null,
-    lastUpdated: '2026-09-18',
-  },
-  {
-    id: 3,
-    productCode: 'PROD-003',
-    productName: 'Hollow Block',
-    quantity: 1500,
-    reorderLevel: 5000,
-    warehouseLocation: 'A-03-001',
-    batchNumber: 'BATCH-2026-003',
-    manufacturingDate: '2026-09-01',
-    expiryDate: null,
-    lastUpdated: '2026-09-22',
-  },
-];
+import { inventoryApi } from '../services/api';
 
 const getStockStatus = (quantity, reorderLevel) => {
   if (quantity <= reorderLevel) return { label: 'Low Stock', color: 'error' };
@@ -93,8 +47,9 @@ export const InventoryPage = () => {
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { hasEntitlement } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
-  const [inventory, setInventory] = useState(SAMPLE_INVENTORY);
-  const [loading, setLoading] = useState(false);
+  const [inventory, setInventory] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [locations, setLocations] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [searchText, setSearchText] = useState('');
@@ -102,37 +57,75 @@ export const InventoryPage = () => {
     pageSize: 10,
     page: 0,
   });
+  const { control } = useForm();
+
+  // Load inventory, transactions, and locations from API
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const iRes = await inventoryApi.getAll(paginationModel.page, paginationModel.pageSize);
+        setInventory(iRes.data?.data?.content || []);
+      } catch (error) {
+        enqueueSnackbar('Failed to load inventory', { variant: 'error' });
+      }
+      try {
+        const tRes = await inventoryApi.getTransactions(paginationModel.page, paginationModel.pageSize);
+        setTransactions(tRes.data?.data?.content || []);
+      } catch (error) {
+        enqueueSnackbar('Failed to load transactions', { variant: 'error' });
+      }
+      try {
+        const lRes = await inventoryApi.getLocations();
+        setLocations(lRes.data?.data?.content || []);
+      } catch (error) {
+        enqueueSnackbar('Failed to load locations', { variant: 'error' });
+      }
+    };
+    loadData();
+  }, [paginationModel]);
 
   const {
-    control,
-    handleSubmit,
     formState: { errors },
     reset,
+    handleSubmit,
   } = useForm({
-    resolver: yupResolver(inventorySchema),
+    resolver: yupResolver(yup.object({
+      productId: yup.number().min(1, 'Product ID must be positive').required('Product ID is required'),
+      quantity: yup.number().min(0, 'Quantity must be positive').required('Quantity is required'),
+      locationId: yup.number().min(1, 'Location ID must be positive').notRequired(),
+    })),
     defaultValues: {
-      productId: '',
+      productId: null as number | null,
       quantity: 0,
-      warehouseLocation: '',
-      batchNumber: '',
-      manufacturingDate: '',
-      expiryDate: '',
+      locationId: null as number | null,
     },
+    mode: 'onChange',
   });
 
   const onSubmit = async (data) => {
     try {
       setLoading(true);
+      const payload = {
+        productId: Number(data.productId),
+        quantity: Number(data.quantity),
+        locationId: data.locationId !== null && data.locationId !== undefined ? Number(data.locationId) : undefined,
+      };
       if (editingId) {
+        await inventoryApi.update(editingId, payload);
         enqueueSnackbar('Inventory updated successfully', { variant: 'success' });
       } else {
+        await inventoryApi.create(payload);
         enqueueSnackbar('Inventory record created successfully', { variant: 'success' });
       }
       setOpenDialog(false);
       reset();
       setEditingId(null);
+      loadData();
     } catch (error) {
-      enqueueSnackbar(error.response?.data?.message || 'Failed to save inventory', { variant: 'error' });
+      enqueueSnackbar(
+        error.response?.data?.message || 'Failed to save inventory',
+        { variant: 'error' }
+      );
     } finally {
       setLoading(false);
     }
@@ -141,10 +134,17 @@ export const InventoryPage = () => {
   const handleOpenDialog = (item = null) => {
     if (item) {
       setEditingId(item.id);
-      reset(item);
+      reset({
+        productId: item.productId,
+        quantity: item.quantity,
+        locationId: item.locationId,
+      });
     } else {
-      reset();
-      setEditingId(null);
+      reset({
+        productId: null,
+        quantity: 0,
+        locationId: null,
+      });
     }
     setOpenDialog(true);
   };
@@ -163,11 +163,17 @@ export const InventoryPage = () => {
     setDeleteDialogOpen(true);
   };
 
-  const confirmDelete = () => {
-    setInventory(inventory.filter((i) => i.id !== deletingId));
-    enqueueSnackbar('Inventory record deleted successfully', { variant: 'success' });
-    setDeleteDialogOpen(false);
-    setDeletingId(null);
+  const confirmDelete = async () => {
+    try {
+      await inventoryApi.delete(deletingId);
+      enqueueSnackbar('Inventory record deleted successfully', { variant: 'success' });
+      setInventory(inventory.filter((i) => i.id !== deletingId));
+    } catch (error) {
+      enqueueSnackbar(error.response?.data?.message || 'Failed to delete inventory', { variant: 'error' });
+    } finally {
+      setDeleteDialogOpen(false);
+      setDeletingId(null);
+    }
   };
 
   const cancelDelete = () => {
@@ -179,27 +185,27 @@ export const InventoryPage = () => {
   const lowStockItems = inventory.filter((item) => item.quantity <= item.reorderLevel);
 
   const columns = [
-    { field: 'productCode', headerName: 'Product Code', width: 120, getRowId: (row) => row.id },
-    { field: 'productName', headerName: 'Product Name', width: 150, getRowId: (row) => row.id },
+    { field: 'productId', headerName: 'Product ID', width: 120, getRowId: (row) => String(row.id) },
+    { field: 'productName', headerName: 'Product Name', width: 150, getRowId: (row) => String(row.id) },
     {
       field: 'quantity',
       headerName: 'Quantity',
       width: 100,
-      getRowId: (row) => row.id,
+      getRowId: (row) => String(row.id),
       renderCell: (params) => params.value?.toLocaleString(),
     },
     {
       field: 'reorderLevel',
       headerName: 'Reorder Level',
       width: 120,
-      getRowId: (row) => row.id,
+      getRowId: (row) => String(row.id),
       renderCell: (params) => params.value?.toLocaleString(),
     },
     {
       field: 'status',
       headerName: 'Stock Status',
       width: 130,
-      getRowId: (row) => row.id,
+      getRowId: (row) => String(row.id),
       renderCell: (params) => {
         const status = getStockStatus(params.row.quantity, params.row.reorderLevel);
         return (
@@ -213,36 +219,41 @@ export const InventoryPage = () => {
         );
       },
     },
-    { field: 'warehouseLocation', headerName: 'Location', width: 120 },
-    { field: 'batchNumber', headerName: 'Batch #', width: 120 },
-    {
-      field: 'actions',
-      headerName: 'Actions',
-      width: 150,
-      sortable: false,
-      renderCell: (params) => (
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Tooltip title="Edit">
-            <IconButton
-              size="small"
-              onClick={() => handleOpenDialog(params.row)}
-              disabled={!hasEntitlement('INVENTORY_UPDATE')}
-            >
-              <EditIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title="Delete">
-            <IconButton
-              size="small"
-              onClick={() => handleDelete(params.id)}
-              disabled={!hasEntitlement('INVENTORY_UPDATE')}
-            >
-              <DeleteIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        </Box>
-      ),
-    },
+    { field: 'warehouseLocation', headerName: 'Location', width: 120,
+      valueGetter: (params) => params.row.warehouseLocationName || params.row.warehouseLocation || '-' },
+    { field: 'actions', headerName: 'Actions', width: 150, sortable: false, renderCell: (params) => (
+      <Box sx={{ display: 'flex', gap: 1 }}>
+        <Tooltip title="Edit">
+          <IconButton
+            size="small"
+            onClick={() => handleOpenDialog(params.row)}
+            disabled={!hasEntitlement('INVENTORY_UPDATE')}
+          >
+            <EditIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="Delete">
+          <IconButton
+            size="small"
+            onClick={() => handleDelete(params.id)}
+            disabled={!hasEntitlement('INVENTORY_DELETE')}
+          >
+            <DeleteIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </Box>
+    ),
+  },
+  ];
+
+  // Transaction columns
+  const transactionColumns = [
+    { field: 'transactionDate', headerName: 'Date', width: 120, getRowId: (row) => String(row.id) },
+    { field: 'productName', headerName: 'Product', width: 150, getRowId: (row) => String(row.id) },
+    { field: 'quantityDelta', headerName: 'Quantity Delta', width: 130, getRowId: (row) => String(row.id),
+      renderCell: (params) => params.value >= 0 ? `+${params.value}` : String(params.value) },
+    { field: 'reason', headerName: 'Reason', width: 200, getRowId: (row) => String(row.id) },
+    { field: 'locationName', headerName: 'Location', width: 130, getRowId: (row) => String(row.id) },
   ];
 
   return (
@@ -368,132 +379,126 @@ export const InventoryPage = () => {
         />
       </Paper>
 
-      {/* Dialog */}
-      <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth fullScreen={isMobile}>
-        <DialogTitle>{editingId ? 'Edit Inventory' : 'Add Stock'}</DialogTitle>
-        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-          <Controller
-            name="productId"
-            control={control}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Product"
-                select
-                error={!!errors.productId}
-                helperText={errors.productId?.message}
-              >
-                {SAMPLE_INVENTORY.map((item) => (
-                  <option key={item.id} value={item.productCode}>
-                    {item.productName}
-                  </option>
-                ))}
-              </TextField>
-            )}
-          />
-
-          <Controller
-            name="quantity"
-            control={control}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Quantity"
-                type="number"
-                error={!!errors.quantity}
-                helperText={errors.quantity?.message}
-              />
-            )}
-          />
-
-          <Controller
-            name="warehouseLocation"
-            control={control}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Warehouse Location"
-                error={!!errors.warehouseLocation}
-                helperText={errors.warehouseLocation?.message}
-              />
-            )}
-          />
-
-          <Controller
-            name="batchNumber"
-            control={control}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Batch Number"
-                error={!!errors.batchNumber}
-                helperText={errors.batchNumber?.message}
-              />
-            )}
-          />
-
-          <Grid container spacing={2}>
-            <Grid item xs={12} sm={6}>
-              <Controller
-                name="manufacturingDate"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    label="Manufacturing Date"
-                    type="date"
-                    fullWidth
-                    InputLabelProps={{ shrink: true }}
-                    error={!!errors.manufacturingDate}
-                    helperText={errors.manufacturingDate?.message}
-                  />
-                )}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <Controller
-                name="expiryDate"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    label="Expiry Date"
-                    type="date"
-                    fullWidth
-                    InputLabelProps={{ shrink: true }}
-                    error={!!errors.expiryDate}
-                    helperText={errors.expiryDate?.message}
-                  />
-                )}
-              />
-            </Grid>
-          </Grid>
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={handleCloseDialog}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={handleSubmit(onSubmit)}
-            disabled={loading}
-          >
-            {editingId ? 'Update' : 'Add'}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={deleteDialogOpen} onClose={cancelDelete} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Delete Inventory Record</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.7 }}>
-            Are you sure you want to delete this inventory record? This action cannot be undone.
+      {/* Transactions Sub-section */}
+      <Grid container spacing={2} sx={{ mb: 3, mt: 3 }}>
+        <Grid item xs={12}>
+          <Typography variant="h6" sx={{ fontWeight: 600, color: theme.palette.text.primary, mb: 1 }}>
+            Recent Transactions
           </Typography>
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={cancelDelete} color="inherit">Cancel</Button>
-          <Button onClick={confirmDelete} color="error" variant="contained">Delete</Button>
-        </DialogActions>
-      </Dialog>
+        </Grid>
+        <Grid item xs={12}>
+          {transactions.length === 0
+            ? <Typography variant="body2" sx={{ color: 'text.secondary' }}>No transactions found</Typography>
+            : <DataGrid
+              rows={transactions}
+              columns={transactionColumns}
+              pageSize={10}
+              disableColumnMenu
+              density="standard"
+              sx={{
+                border: 'none',
+                '& .MuiDataGrid-columnHeaders': { fontWeight: 600, bgcolor: 'grey.50' },
+                '& .MuiDataGrid-cell': { borderBottom: '1px solid', borderColor: 'divider' },
+              }}
+            />}
+        </Grid>
+      </Grid>
+
+      {/* Location Filter + Adjust Stock Section (admin only) */}
+      {hasEntitlement('INVENTORY_UPDATE') && (
+        <Grid container spacing={2} sx={{ mb: 3, mt: 3 }}>
+          <Grid item xs={12} sm={6}>
+            <Typography variant="h6" sx={{ fontWeight: 600, color: theme.palette.text.primary, mb: 1 }}>
+              Adjust Stock
+            </Typography>
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>
+              Product: <Chip label={editingId ? 'editing' : 'select product'} color="primary" size="small" />
+            </Typography>
+          </Grid>
+        </Grid>
+
+        {/* Adjust Stock Form (admin) */}
+        {editingId && (
+          <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth fullScreen={isMobile}>
+            <DialogTitle sx={{ pb: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Box sx={{ width: 32, height: 32, borderRadius: '50%', bgcolor: 'warning.light', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <TransportIcon sx={{ color: '#fff', fontSize: 18 }} />
+              </Box>
+              Adjust Stock for Product ID {editingId}
+            </DialogTitle>
+            <form onSubmit={handleSubmit(onSubmit)} sx={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%' }}>
+              <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
+                <Controller
+                  name="productId"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      label="Product ID"
+                      type="number"
+                      fullWidth
+                      error={!!errors.productId}
+                      helperText={errors.productId?.message}
+                    />
+                  )}
+                />
+                <Controller
+                  name="quantity"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      label="Quantity Delta"
+                      type="number"
+                      fullWidth
+                      min={-10000}
+                      max={10000}
+                      error={!!errors.quantity}
+                      helperText={errors.quantity?.message}
+                    />
+                  )}
+                />
+                <Controller
+                  name="locationId"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      label="Location ID"
+                      type="number"
+                      fullWidth
+                      error={!!errors.locationId}
+                      helperText={errors.locationId?.message}
+                    />
+                  )}
+                />
+              </DialogContent>
+              <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+                <Button onClick={handleCloseDialog}>Cancel</Button>
+                <Button variant="contained" type="submit" disabled={loading}>
+                  {loading ? 'Adjusting...' : 'Adjust Stock'}
+                </Button>
+              </DialogActions>
+            </form>
+          </Dialog>
+        )}
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog open={deleteDialogOpen} onClose={cancelDelete} maxWidth="xs" fullWidth>
+          <DialogTitle sx={{ fontWeight: 700 }}>Delete Inventory Record</DialogTitle>
+          <DialogContent>
+            <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.7 }}>
+              Are you sure you want to delete this inventory record? This action cannot be undone.
+            </Typography>
+          </DialogContent>
+          <DialogActions sx={{ p: 2 }}>
+            <Button onClick={cancelDelete} color="inherit">Cancel</Button>
+            <Button onClick={confirmDelete} color="error" variant="contained">Delete</Button>
+          </DialogActions>
+        </Dialog>
+      </Grid>
     </Container>
   );
 };

@@ -8,13 +8,17 @@
 // Uses the backend `active` flag when present, and falls back to the
 // effectiveFrom/effectiveTo dates so it works for both response shapes.
 
-// Local calendar date (YYYY-MM-DD) — matches the server's IST-based
-// "today" instead of drifting up to 5.5h off with a UTC-based date.
-const today = () => {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
+// Today in IST (YYYY-MM-DD) — the server always runs with
+// -Duser.timezone=Asia/Kolkata, so its "today" is IST no matter where
+// the app is deployed. Derive it that way so status matches for every
+// viewer, not just machines set to IST.
+const today = () =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date()); // en-CA gives YYYY-MM-DD directly
 
 export const getPriceStatus = (price) => {
   if (price == null) return { label: '—', color: 'default' };

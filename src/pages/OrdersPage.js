@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -15,15 +15,7 @@ import {
   useTheme,
   useMediaQuery,
   Grid,
-  
   MenuItem,
-  
-  
-  
-  
-  
-  
-  
   Chip,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
@@ -39,68 +31,34 @@ import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
-import { customerApi } from '../services/api';
+import { customerApi, orderApi } from '../services/api';
 
 const orderSchema = yup.object({
-  orderCode: yup.string().required('Order code is required').max(50),
+  orderNumber: yup.string().required('Order number is required').max(50),
   customerId: yup.string().required('Customer is required'),
   orderDate: yup.date().required('Order date is required'),
-  deliveryDate: yup.date().required('Delivery date is required'),
   totalAmount: yup.number().min(0).required('Total amount is required'),
-  status: yup.string().required('Status is required'),
-  notes: yup.string().max(500),
+  status: yup.string().optional(),
+  remarks: yup.string().max(500).optional(),
 });
 
-const SAMPLE_ORDERS = [
-  {
-    id: 1,
-    orderCode: 'ORD-001',
-    customerId: 'CUST-001',
-    customerName: 'ABC Construction',
-    orderDate: '2026-09-15',
-    deliveryDate: '2026-09-25',
-    totalAmount: 450000,
-    status: 'Completed',
-    items: 2,
-  },
-  {
-    id: 2,
-    orderCode: 'ORD-002',
-    customerId: 'CUST-002',
-    customerName: 'XYZ Builders',
-    orderDate: '2026-09-18',
-    deliveryDate: '2026-09-28',
-    totalAmount: 750000,
-    status: 'Pending',
-    items: 3,
-  },
-  {
-    id: 3,
-    orderCode: 'ORD-003',
-    customerId: 'CUST-003',
-    customerName: 'PQR Industries',
-    orderDate: '2026-09-20',
-    deliveryDate: '2026-10-05',
-    totalAmount: 1200000,
-    status: 'Processing',
-    items: 4,
-  },
+const ORDER_STATUSES = [
+  'CREATED', 'CONFIRMED', 'PARTIALLY_PAID', 'PAID', 'DISPATCHED', 'COMPLETED', 'CANCELLED'
 ];
-
-const ORDER_STATUSES = ['Pending', 'Processing', 'Ready for Dispatch', 'Dispatched', 'Completed', 'Cancelled'];
 
 const getStatusColor = (status) => {
   switch (status) {
-    case 'Completed':
+    case 'COMPLETED':
+    case 'PAID':
       return 'success';
-    case 'Processing':
-    case 'Ready for Dispatch':
+    case 'CONFIRMED':
+    case 'PARTIALLY_PAID':
       return 'info';
-    case 'Dispatched':
+    case 'DISPATCHED':
       return 'warning';
-    case 'Pending':
+    case 'CREATED':
       return 'default';
-    case 'Cancelled':
+    case 'CANCELLED':
       return 'error';
     default:
       return 'default';
@@ -112,7 +70,7 @@ export const OrdersPage = () => {
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { hasEntitlement } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
-  const [orders, setOrders] = useState(SAMPLE_ORDERS);
+  const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
@@ -124,24 +82,30 @@ export const OrdersPage = () => {
     pageSize: 10,
     page: 0,
   });
+  const [totalElements, setTotalElements] = useState(0);
 
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-    reset,
-  } = useForm({
-    resolver: yupResolver(orderSchema),
-    defaultValues: {
-      orderCode: '',
-      customerId: '',
-      orderDate: '',
-      deliveryDate: '',
-      totalAmount: 0,
-      status: 'Pending',
-      notes: '',
-    },
-  });
+  const loadOrders = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await orderApi.getAll(paginationModel.page, paginationModel.pageSize);
+      const content = res.data?.data?.content || [];
+      // Flatten the customer name for the data grid
+      const formattedOrders = content.map(o => ({
+        ...o,
+        customerName: o.customer?.name || 'Unknown'
+      }));
+      setOrders(formattedOrders);
+      setTotalElements(res.data?.data?.totalElements || 0);
+    } catch (error) {
+      enqueueSnackbar('Failed to load orders', { variant: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  }, [paginationModel.page, paginationModel.pageSize, enqueueSnackbar]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
 
   // Load customers from API for dropdown
   useEffect(() => {
@@ -156,17 +120,38 @@ export const OrdersPage = () => {
     loadCustomers();
   }, []);
 
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+    reset,
+  } = useForm({
+    resolver: yupResolver(orderSchema),
+    defaultValues: {
+      orderNumber: '',
+      customerId: '',
+      orderDate: new Date().toISOString().split('T')[0],
+      totalAmount: 0,
+      status: 'CREATED',
+      remarks: '',
+    },
+  });
+
   const onSubmit = async (data) => {
     try {
       setLoading(true);
       if (editingId) {
-        enqueueSnackbar('Order updated successfully', { variant: 'success' });
+        // Update status only for now as per current backend implementation
+        await orderApi.updateStatus(editingId, data.status);
+        enqueueSnackbar('Order status updated successfully', { variant: 'success' });
       } else {
+        await orderApi.create(data);
         enqueueSnackbar('Order created successfully', { variant: 'success' });
       }
       setOpenDialog(false);
       reset();
       setEditingId(null);
+      loadOrders();
     } catch (error) {
       enqueueSnackbar(error.response?.data?.message || 'Failed to save order', { variant: 'error' });
     } finally {
@@ -222,10 +207,9 @@ export const OrdersPage = () => {
   };
 
   const columns = [
-    { field: 'orderCode', headerName: 'Order #', width: 120, getRowId: (row) => row.id },
+    { field: 'orderNumber', headerName: 'Order #', width: 120, getRowId: (row) => row.id },
     { field: 'customerName', headerName: 'Customer', width: 150, getRowId: (row) => row.id },
     { field: 'orderDate', headerName: 'Order Date', width: 120, getRowId: (row) => row.id },
-    { field: 'deliveryDate', headerName: 'Delivery Date', width: 130, getRowId: (row) => row.id },
     {
       field: 'totalAmount',
       headerName: 'Amount',
@@ -349,14 +333,14 @@ export const OrdersPage = () => {
         <DialogTitle>{editingId ? 'Edit Order' : 'Create New Order'}</DialogTitle>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
           <Controller
-            name="orderCode"
+            name="orderNumber"
             control={control}
             render={({ field }) => (
               <TextField
                 {...field}
-                label="Order Code"
-                error={!!errors.orderCode}
-                helperText={errors.orderCode?.message}
+                label="Order Number"
+                error={!!errors.orderNumber}
+                helperText={errors.orderNumber?.message}
                 disabled={!!editingId}
               />
             )}
@@ -400,23 +384,6 @@ export const OrdersPage = () => {
                 )}
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
-              <Controller
-                name="deliveryDate"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    label="Delivery Date"
-                    type="date"
-                    fullWidth
-                    InputLabelProps={{ shrink: true }}
-                    error={!!errors.deliveryDate}
-                    helperText={errors.deliveryDate?.message}
-                  />
-                )}
-              />
-            </Grid>
           </Grid>
 
           <Controller
@@ -454,16 +421,16 @@ export const OrdersPage = () => {
           />
 
           <Controller
-            name="notes"
+            name="remarks"
             control={control}
             render={({ field }) => (
               <TextField
                 {...field}
-                label="Notes"
+                label="Remarks"
                 multiline
                 rows={3}
-                error={!!errors.notes}
-                helperText={errors.notes?.message}
+                error={!!errors.remarks}
+                helperText={errors.remarks?.message}
               />
             )}
           />
@@ -488,10 +455,10 @@ export const OrdersPage = () => {
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
                 <Typography variant="caption" sx={{ color: theme.palette.text.secondary }}>
-                  Order Code
+                  Order Number
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {selectedOrder.orderCode}
+                  {selectedOrder.orderNumber}
                 </Typography>
               </Grid>
               <Grid item xs={12} sm={6}>
@@ -512,10 +479,10 @@ export const OrdersPage = () => {
               </Grid>
               <Grid item xs={12} sm={6}>
                 <Typography variant="caption" sx={{ color: theme.palette.text.secondary }}>
-                  Delivery Date
+                  Remarks
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {selectedOrder.deliveryDate}
+                  {selectedOrder.remarks || '—'}
                 </Typography>
               </Grid>
               <Grid item xs={12} sm={6}>

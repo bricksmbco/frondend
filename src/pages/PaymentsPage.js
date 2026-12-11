@@ -49,12 +49,9 @@ const paymentSchema = yup.object({
 const PAYMENT_MODES = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'];
 const PAYMENT_TYPES = ['ORDER_PAYMENT', 'ADVANCE', 'REFUND'];
 
-// Fallback sample orders (API endpoint not yet implemented in backend)
-const SAMPLE_ORDERS = [
-  { id: 1, orderNumber: 'ORD-001', totalAmount: 50000 },
-  { id: 2, orderNumber: 'ORD-002', totalAmount: 75000 },
-  { id: 3, orderNumber: 'ORD-003', totalAmount: 32000 },
-];
+// Order options are loaded from the API (orderApi.getAll). No mock fallback —
+// a fake dropdown would let users reference orders that don't exist.
+const SAMPLE_ORDERS = [];
 
 const getStatusColor = (status) => {
   switch (status) {
@@ -177,11 +174,21 @@ export const PaymentsPage = () => {
   const onSubmit = async (data) => {
     try {
       setLoading(true);
+      // Backend binds the Payment entity directly (numeric Long ids, enum strings).
+      // Blank string ids would fail deserialization — normalize to null.
+      const payload = {
+        ...data,
+        customerId: data.customerId ? Number(data.customerId) : null,
+        orderId: data.orderId ? Number(data.orderId) : null,
+        direction: 'INCOMING',
+        paymentForPurchase: false,
+        status: data.status || 'COMPLETED',
+      };
       if (editingId) {
-        await paymentApi.update(editingId, data);
+        await paymentApi.update(editingId, payload);
         enqueueSnackbar('Payment updated successfully', { variant: 'success' });
       } else {
-        await paymentApi.create(data);
+        await paymentApi.create(payload);
         enqueueSnackbar('Payment created successfully', { variant: 'success' });
       }
       setOpenDialog(false);
@@ -202,8 +209,8 @@ export const PaymentsPage = () => {
       setEditingId(payment.id);
       reset({
         paymentNumber: payment.paymentNumber,
-        customerId: payment.customer?.id?.toString() || '',
-        orderId: payment.order?.id?.toString() || '',
+        customerId: payment.customerId?.toString() || '',
+        orderId: payment.orderId?.toString() || '',
         paymentDate: payment.paymentDate,
         amount: payment.amount,
         paymentMode: payment.paymentMode,
@@ -250,13 +257,13 @@ export const PaymentsPage = () => {
       field: 'customerName',
       headerName: 'Customer',
       width: 150,
-      valueGetter: (params) => params.row.customer?.name || ''
+      valueGetter: (params) => params.row.customerName || params.row.customer?.name || ''
     },
     {
-      field: 'orderCode',
+      field: 'orderNumber',
       headerName: 'Order #',
       width: 120,
-      valueGetter: (params) => params.row.order?.orderNumber || ''
+      valueGetter: (params) => params.row.orderNumber || params.row.order?.orderNumber || ''
     },
     { field: 'paymentDate', headerName: 'Date', width: 110 },
     {
@@ -622,7 +629,7 @@ export const PaymentsPage = () => {
                   Customer
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {selectedPayment.customer?.name}
+                  {selectedPayment.customerName || selectedPayment.customer?.name}
                 </Typography>
               </Grid>
               <Grid item xs={12} sm={6}>
@@ -630,7 +637,7 @@ export const PaymentsPage = () => {
                   Order
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {selectedPayment.order?.orderNumber || '-'}
+                  {selectedPayment.orderNumber || selectedPayment.order?.orderNumber || '-'}
                 </Typography>
               </Grid>
               <Grid item xs={12} sm={6}>

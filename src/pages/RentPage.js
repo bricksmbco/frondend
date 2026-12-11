@@ -164,7 +164,7 @@ export const RentPage = () => {
   const paymentSchema = yup.object({
     paymentDate: yup.date().required('Payment date is required'),
     amount: yup.number().required('Amount is required').min(0.01, 'Amount must be greater than 0'),
-    paymentMode: yup.string().oneOf(['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER']).notRequired(),
+    paymentMode: yup.string().required('Payment mode is required').oneOf(['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER']),
     referenceNumber: yup.string().max(100).notRequired(),
     remarks: yup.string().transform((val) => (val === '' ? undefined : val)).notRequired(),
   });
@@ -353,8 +353,21 @@ export const RentPage = () => {
     }
   };
 
-  const handleDownloadDoc = (rentId, docId, fileName) => {
-    window.open(`/api/rent/${rentId}/documents/${docId}/download`, '_blank');
+  const handleDownloadDoc = async (rentId, docId, fileName) => {
+    try {
+      const response = await rentApi.downloadDocument(rentId, docId);
+      const blob = new Blob([response.data]);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', fileName);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      enqueueSnackbar('Failed to download document', { variant: 'error' });
+    }
   };
 
   // ─── Payment Handlers ───────────────────────────────────────────────────────

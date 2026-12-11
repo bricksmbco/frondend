@@ -96,6 +96,18 @@ export const Layout = ({ children }) => {
     }
   };
 
+  // Exact path matching for navigation highlighting to avoid false positives
+  // (e.g., "/products/prices" should not highlight "/products")
+  const isItemActive = (itemPath) => {
+    if (itemPath === '/products') {
+      return location.pathname === '/products';
+    }
+    if (itemPath === '/products/prices') {
+      return location.pathname.startsWith('/products/prices');
+    }
+    return location.pathname.startsWith(itemPath);
+  };
+
   const filterMenuItems = menuItems.filter((item) =>
     hasEntitlement(item.entitlement)
   );
@@ -221,19 +233,19 @@ export const Layout = ({ children }) => {
               button
               key={index}
               onClick={() => handleNavigate(item.path)}
-              selected={location.pathname.startsWith(item.path)}
+              selected={isItemActive(item.path)}
               sx={{
                 py: 1.5,
                 px: 2,
-                color: location.pathname.startsWith(item.path) ? theme.palette.secondary.light : '#fff',
-                bgcolor: location.pathname.startsWith(item.path)
+                color: isItemActive(item.path) ? theme.palette.secondary.light : '#fff',
+                bgcolor: isItemActive(item.path)
                   ? 'rgba(255,255,255,0.1)'
                   : 'transparent',
                 '&:hover': {
                   bgcolor: 'rgba(255,255,255,0.15)',
                 },
                 transition: 'all 0.2s ease',
-                borderLeft: location.pathname.startsWith(item.path)
+                borderLeft: isItemActive(item.path)
                   ? `4px solid ${theme.palette.secondary.light}`
                   : '4px solid transparent',
               }}
