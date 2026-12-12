@@ -104,11 +104,11 @@ export const CustomersPage = () => {
       enqueueSnackbar('Failed to load customers', { variant: 'error' });
       setLoading(false);
     }
-  }, [showAll, paginationModel, searchText, enqueueSnackbar]);
+  }, [showAll, paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
 
   useEffect(() => {
     loadCustomers();
-  }, [paginationModel, searchText, showAll, enqueueSnackbar, loadCustomers]);
+  }, [loadCustomers]);
 
   const onSubmit = async (data) => {
     try {

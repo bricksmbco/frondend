@@ -27,17 +27,19 @@ import {
   Search as SearchIcon,
   Visibility as ViewIcon,
 } from '@mui/icons-material';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm, Controller, useWatch } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
-import { paymentApi, customerApi, orderApi } from '../services/api';
+import { paymentApi, customerApi, orderApi, supplierApi } from '../services/api';
 
 const paymentSchema = yup.object({
   paymentNumber: yup.string().required('Payment number is required').max(50),
-  customerId: yup.string().required('Customer is required'),
+  customerId: yup.string().nullable(),
+  supplierId: yup.string().nullable(),
   orderId: yup.string().nullable(),
+  direction: yup.string().required('Direction is required'),
   paymentDate: yup.date().required('Payment date is required'),
   amount: yup.number().min(0.01, 'Amount must be greater than 0').required('Amount is required'),
   paymentMode: yup.string().required('Payment mode is required'),
@@ -48,6 +50,7 @@ const paymentSchema = yup.object({
 
 const PAYMENT_MODES = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'];
 const PAYMENT_TYPES = ['ORDER_PAYMENT', 'ADVANCE', 'REFUND'];
+const PAYMENT_DIRECTIONS = ['INCOMING', 'OUTGOING'];
 
 // Order options are loaded from the API (orderApi.getAll). No mock fallback —
 // a fake dropdown would let users reference orders that don't exist.
@@ -90,6 +93,7 @@ export const PaymentsPage = () => {
   const { enqueueSnackbar } = useSnackbar();
   const [payments, setPayments] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
@@ -103,6 +107,7 @@ export const PaymentsPage = () => {
   const [totalPayments, setTotalPayments] = useState(0);
   const [completedPayments, setCompletedPayments] = useState(0);
   const [pendingPayments, setPendingPayments] = useState(0);
+  const [thisMonthPayments, setThisMonthPayments] = useState(0);
 
   const {
     control,
@@ -114,7 +119,9 @@ export const PaymentsPage = () => {
     defaultValues: {
       paymentNumber: '',
       customerId: '',
+      supplierId: '',
       orderId: '',
+      direction: 'INCOMING',
       paymentDate: new Date().toISOString().split('T')[0],
       amount: 0,
       paymentMode: 'CASH',
@@ -124,7 +131,11 @@ export const PaymentsPage = () => {
     },
   });
 
-  // Load customers and orders for dropdowns
+  // Watch the customer/direction so dependent dropdowns update live
+  const watchedCustomerId = useWatch({ control, name: 'customerId' });
+  const watchedDirection = useWatch({ control, name: 'direction' });
+
+  // Load customers, suppliers and orders for dropdowns
   useEffect(() => {
     const loadDropdowns = async () => {
       try {
@@ -132,6 +143,12 @@ export const PaymentsPage = () => {
         setCustomers(custRes.data?.data?.content || []);
       } catch (error) {
         console.error('Failed to load customers:', error);
+      }
+      try {
+        const supRes = await supplierApi.getAll(0, 100, '');
+        setSuppliers(supRes.data?.data?.content || []);
+      } catch (error) {
+        console.error('Failed to load suppliers:', error);
       }
       try {
         const ordRes = await orderApi.getAll(0, 100);
@@ -152,16 +169,6 @@ export const PaymentsPage = () => {
         setLoading(true);
         const response = await paymentApi.getAll(paginationModel.page, paginationModel.pageSize, searchText);
         setPayments(response.data.data.content || []);
-
-        // Calculate KPI
-        const allPayments = response.data.data.content || [];
-        const total = allPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
-        const completed = allPayments.filter(p => p.status === 'COMPLETED').length;
-        const pending = allPayments.filter(p => p.status === 'PENDING').length;
-        setTotalPayments(total);
-        setCompletedPayments(completed);
-        setPendingPayments(pending);
-
         setLoading(false);
       } catch (error) {
         enqueueSnackbar('Failed to load payments', { variant: 'error' });
@@ -169,18 +176,45 @@ export const PaymentsPage = () => {
       }
     };
     loadPayments();
-  }, [paginationModel, searchText, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
+
+  // Load KPIs from the full dataset (not just the current page)
+  useEffect(() => {
+    const loadKpis = async () => {
+      try {
+        const res = await paymentApi.getAll(0, 500, '');
+        const allPayments = res.data?.data?.content || [];
+        const total = allPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        const completed = allPayments.filter(p => p.status === 'COMPLETED').length;
+        const pending = allPayments.filter(p => p.status === 'PENDING').length;
+        const now = new Date();
+        const thisMonth = allPayments.filter(p => {
+          const d = new Date(p.paymentDate);
+          return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+        }).length;
+        setTotalPayments(total);
+        setCompletedPayments(completed);
+        setPendingPayments(pending);
+        setThisMonthPayments(thisMonth);
+      } catch (error) {
+        console.error('Failed to load payment KPIs:', error);
+      }
+    };
+    loadKpis();
+  }, []);
 
   const onSubmit = async (data) => {
     try {
       setLoading(true);
       // Backend binds the Payment entity directly (numeric Long ids, enum strings).
       // Blank string ids would fail deserialization — normalize to null.
+      const isOutgoing = data.direction === 'OUTGOING';
       const payload = {
         ...data,
-        customerId: data.customerId ? Number(data.customerId) : null,
+        customerId: !isOutgoing ? (data.customerId ? Number(data.customerId) : null) : null,
+        supplierId: isOutgoing ? (data.supplierId ? Number(data.supplierId) : null) : null,
         orderId: data.orderId ? Number(data.orderId) : null,
-        direction: 'INCOMING',
+        direction: data.direction || 'INCOMING',
         paymentForPurchase: false,
         status: data.status || 'COMPLETED',
       };
@@ -210,7 +244,9 @@ export const PaymentsPage = () => {
       reset({
         paymentNumber: payment.paymentNumber,
         customerId: payment.customerId?.toString() || '',
+        supplierId: payment.supplierId?.toString() || '',
         orderId: payment.orderId?.toString() || '',
+        direction: payment.direction || 'INCOMING',
         paymentDate: payment.paymentDate,
         amount: payment.amount,
         paymentMode: payment.paymentMode,
@@ -222,7 +258,9 @@ export const PaymentsPage = () => {
       reset({
         paymentNumber: `PAY-${Date.now()}`,
         customerId: '',
+        supplierId: '',
         orderId: '',
+        direction: 'INCOMING',
         paymentDate: new Date().toISOString().split('T')[0],
         amount: 0,
         paymentMode: 'CASH',
@@ -383,11 +421,7 @@ export const PaymentsPage = () => {
                 This Month
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                {payments.filter(p => {
-                  const d = new Date(p.paymentDate);
-                  const now = new Date();
-                  return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-                }).length}
+                {thisMonthPayments}
               </Typography>
             </CardContent>
           </Card>
@@ -445,25 +479,69 @@ export const PaymentsPage = () => {
           />
 
           <Controller
-            name="customerId"
+            name="direction"
             control={control}
             render={({ field }) => (
               <TextField
                 {...field}
-                label="Customer"
+                label="Direction"
                 select
                 fullWidth
-                error={!!errors.customerId}
-                helperText={errors.customerId?.message}
+                error={!!errors.direction}
+                helperText={errors.direction?.message}
               >
-                {customers.map((cust) => (
-                  <MenuItem key={cust.id} value={cust.id}>
-                    {cust.customerCode} - {cust.name}
+                {PAYMENT_DIRECTIONS.map((dir) => (
+                  <MenuItem key={dir} value={dir}>
+                    {dir === 'INCOMING' ? 'Incoming (from customer)' : 'Outgoing (to supplier)'}
                   </MenuItem>
                 ))}
               </TextField>
             )}
           />
+
+          {watchedDirection === 'OUTGOING' ? (
+            <Controller
+              name="supplierId"
+              control={control}
+              render={({ field }) => (
+                <TextField
+                  {...field}
+                  label="Supplier"
+                  select
+                  fullWidth
+                  required={watchedDirection === 'OUTGOING'}
+                >
+                  {suppliers.map((sup) => (
+                    <MenuItem key={sup.id} value={sup.id}>
+                      {sup.supplierCode} - {sup.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
+          ) : (
+            <Controller
+              name="customerId"
+              control={control}
+              render={({ field }) => (
+                <TextField
+                  {...field}
+                  label="Customer"
+                  select
+                  fullWidth
+                  required
+                  error={!!errors.customerId}
+                  helperText={errors.customerId?.message}
+                >
+                  {customers.map((cust) => (
+                    <MenuItem key={cust.id} value={cust.id}>
+                      {cust.customerCode} - {cust.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
+          )}
 
           <Controller
             name="orderId"
@@ -476,11 +554,17 @@ export const PaymentsPage = () => {
                 fullWidth
               >
                 <MenuItem value="">-- None --</MenuItem>
-                {orders.map((ord) => (
-                  <MenuItem key={ord.id} value={ord.id}>
-                    {ord.orderNumber} - ₹{ord.totalAmount?.toLocaleString()}
-                  </MenuItem>
-                ))}
+                {orders
+                  .filter((ord) =>
+                    watchedCustomerId
+                      ? ord.customerId === Number(watchedCustomerId) || ord.customer?.id === Number(watchedCustomerId)
+                      : true
+                  )
+                  .map((ord) => (
+                    <MenuItem key={ord.id} value={ord.id}>
+                      {ord.orderNumber} - ₹{ord.totalAmount?.toLocaleString()}
+                    </MenuItem>
+                  ))}
               </TextField>
             )}
           />

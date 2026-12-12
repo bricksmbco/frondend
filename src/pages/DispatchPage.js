@@ -33,7 +33,7 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
 import { DataGrid } from '@mui/x-data-grid';
-import { dispatchApi, orderApi, inventoryApi, productApi, customerApi } from '../services/api';
+import { dispatchApi, orderApi, inventoryApi, productApi } from '../services/api';
 
 // Backend DispatchStatus values (see Dispatch.DispatchStatus)
 const DISPATCH_STATUSES = ['PLANNED', 'LOADING', 'DISPATCHED', 'DELIVERED', 'CANCELLED'];
@@ -63,7 +63,6 @@ export const DispatchPage = () => {
 
   const [dispatches, setDispatches] = useState([]);
   const [orders, setOrders] = useState([]);
-  const [customers, setCustomers] = useState([]);
   const [locations, setLocations] = useState([]);
   const [products, setProducts] = useState([]);
   const [stock, setStock] = useState([]);
@@ -90,14 +89,12 @@ export const DispatchPage = () => {
   useEffect(() => {
     const loadDropdowns = async () => {
       try {
-        const [custRes, ordRes, locRes, prodRes, stockRes] = await Promise.all([
-          customerApi.getAll(0, 100, '', true),
+        const [ordRes, locRes, prodRes, stockRes] = await Promise.all([
           orderApi.getAll(0, 200),
           inventoryApi.getLocations(),
           productApi.getAll({ activeOnly: true }),
           inventoryApi.getStock(),
         ]);
-        setCustomers(custRes.data?.data?.content || []);
         setLocations(locRes.data?.data?.content || []);
         setProducts(Array.isArray(prodRes.data?.data) ? prodRes.data.data : []);
         setStock(stockRes.data?.data?.content || []);
@@ -133,7 +130,7 @@ export const DispatchPage = () => {
     remarks: yup.string().max(500),
   });
 
-  const { handleSubmit, reset, setValue, watch } = useForm({
+  const { control, handleSubmit, reset, watch } = useForm({
     resolver: yupResolver(formSchema),
     defaultValues: {
       orderId: '',
@@ -145,36 +142,39 @@ export const DispatchPage = () => {
     },
   });
 
-  // Live form values for the text fields rendered via setValue()
-  const values = watch();
-
   // Items are managed in local state (not part of yup schema). Prefilled when order changes.
   const [items, setItems] = useState([]);
 
-  const [formValuesOrder, setFormValuesOrder] = useState('');
-  const selectedOrder = orders.find((o) => String(o.id) === formValuesOrder);
+  // Watch orderId to auto-fill items when order changes
+  const watchedOrderId = watch('orderId');
+  const selectedOrder = orders.find((o) => String(o.id) === watchedOrderId);
 
-  const handleOrderChange = (orderId) => {
-    setFormValuesOrder(orderId);
-    setValue('orderId', orderId, { shouldValidate: true });
-    const ord = orders.find((o) => String(o.id) === String(orderId));
-    if (ord?.items?.length) {
-      setItems(
-        ord.items.map((it) => ({
-          productId: it.product?.id,
-          quantityBricks: it.quantityBricks,
-          quantityTrolleys: it.quantityTrolleys ?? '',
-          locationId: stockLocationByProduct[it.product?.id] || locations[0]?.id || '',
-        }))
-      );
+  useEffect(() => {
+    if (watchedOrderId) {
+      const ord = orders.find((o) => String(o.id) === String(watchedOrderId));
+      if (ord?.items?.length) {
+        // Build stock location map
+        const stockLocationByProduct = {};
+        stock.forEach((s) => {
+          if (s.productId && s.locationId && stockLocationByProduct[s.productId] === undefined) {
+            stockLocationByProduct[s.productId] = s.locationId;
+          }
+        });
+        setItems(
+          ord.items.map((it) => ({
+            productId: it.product?.id,
+            quantityBricks: it.quantityBricks,
+            quantityTrolleys: it.quantityTrolleys ?? '',
+            locationId: stockLocationByProduct[it.product?.id] || locations[0]?.id || '',
+          }))
+        );
+      } else {
+        setItems([]);
+      }
     } else {
       setItems([]);
     }
-  };
-
-  const updateItem = (idx, field, value) => {
-    setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, [field]: value } : it)));
-  };
+  }, [watchedOrderId, orders, stock, locations]);
 
   const addItemRow = () => {
     setItems((prev) => [
@@ -194,6 +194,17 @@ export const DispatchPage = () => {
     if (!items.length) {
       enqueueSnackbar('Add at least one dispatch item', { variant: 'error' });
       return;
+    }
+    // Stock availability guard (soft block — backend also enforces atomically)
+    for (const it of items) {
+      const available = availableStock(it.productId, it.locationId);
+      if (Number(it.quantityBricks) > available) {
+        enqueueSnackbar(
+          `Insufficient stock: ${productName(it.productId)} has ${available} available at ${locationName(it.locationId)}, but ${Number(it.quantityBricks)} requested`,
+          { variant: 'error', autoHide: 8000 }
+        );
+        return;
+      }
     }
     const payload = {
       orderId: Number(data.orderId),
@@ -216,7 +227,6 @@ export const DispatchPage = () => {
       setOpenCreate(false);
       reset();
       setItems([]);
-      setFormValuesOrder('');
       load();
     } catch (error) {
       enqueueSnackbar(error.response?.data?.message || 'Failed to create dispatch', { variant: 'error' });
@@ -323,6 +333,22 @@ export const DispatchPage = () => {
   const productName = (id) => products.find((pr) => pr.id === id)?.name || `#${id}`;
   const locationName = (id) => locations.find((l) => l.id === id)?.name || `#${id}`;
 
+  // Stock availability helpers (guard against dispatching more than on hand)
+  const availableStock = (productId, locationId) =>
+    stock.filter((s) => s.productId === Number(productId) && s.locationId === Number(locationId))
+      .reduce((sum, s) => sum + Number(s.quantityBricks || 0), 0);
+
+  const locationsWithStock = (productId) =>
+    productId ? locations.filter((l) => stock.some((s) => s.productId === Number(productId) && s.locationId === l.id)) : locations;
+
+  // If the chosen location has no stock for the product but another location does, suggest it
+  const suggestLocation = (productId, currentLocationId) => {
+    if (!productId) return currentLocationId;
+    if (availableStock(productId, currentLocationId) > 0) return currentLocationId;
+    const withStock = locations.find((l) => availableStock(productId, l.id) > 0);
+    return withStock ? withStock.id : currentLocationId;
+  };
+
   return (
     <Container maxWidth="xl" sx={{ py: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
@@ -407,42 +433,97 @@ export const DispatchPage = () => {
           <form onSubmit={handleSubmit(onSubmit)}>
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
-                <FormControl fullWidth>
-                  <InputLabel>Order *</InputLabel>
-                  <Select
-                    label="Order *"
-                    value={formValuesOrder}
-                    onChange={(e) => handleOrderChange(e.target.value)}
-                  >
-                    {orders.map((o) => (
-                      <MenuItem key={o.id} value={String(o.id)}>
-                        {o.orderNumber} — {o.customer?.name} ({o.status})
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  label="Dispatch Date *"
-                  type="date"
-                  fullWidth
-                  InputLabelProps={{ shrink: true }}
-                  value={values.dispatchDate || new Date().toISOString().split('T')[0]}
-                  onChange={(e) => setValue('dispatchDate', e.target.value, { shouldValidate: true })}
+                <Controller
+                  name="orderId"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      label="Order *"
+                      select
+                      fullWidth
+                      error={!!field.error}
+                      helperText={field.error?.message}
+                    >
+                      {orders.map((o) => (
+                        <MenuItem key={o.id} value={String(o.id)}>
+                          {o.orderNumber} — {o.customer?.name} ({o.status})
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  )}
                 />
               </Grid>
               <Grid item xs={12} sm={6}>
-                <TextField label="Driver Name" fullWidth value={values.driverName || ''} onChange={(e) => setValue('driverName', e.target.value, { shouldValidate: false })} />
+                <Controller
+                  name="dispatchDate"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      label="Dispatch Date *"
+                      type="date"
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      error={!!field.error}
+                      helperText={field.error?.message}
+                    />
+                  )}
+                />
               </Grid>
               <Grid item xs={12} sm={6}>
-                <TextField label="Loading Location" fullWidth value={values.loadingLocation || ''} onChange={(e) => setValue('loadingLocation', e.target.value, { shouldValidate: false })} />
+                <Controller
+                  name="driverName"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      label="Driver Name"
+                      fullWidth
+                    />
+                  )}
+                />
               </Grid>
               <Grid item xs={12} sm={6}>
-                <TextField label="Destination" fullWidth value={values.destination || ''} onChange={(e) => setValue('destination', e.target.value, { shouldValidate: false })} />
+                <Controller
+                  name="loadingLocation"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      label="Loading Location"
+                      fullWidth
+                    />
+                  )}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Controller
+                  name="destination"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      label="Destination"
+                      fullWidth
+                    />
+                  )}
+                />
               </Grid>
               <Grid item xs={12}>
-                <TextField label="Remarks" fullWidth multiline rows={2} value={values.remarks || ''} onChange={(e) => setValue('remarks', e.target.value, { shouldValidate: false })} />
+                <Controller
+                  name="remarks"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      label="Remarks"
+                      multiline
+                      rows={2}
+                      fullWidth
+                    />
+                  )}
+                />
               </Grid>
             </Grid>
 
@@ -459,51 +540,75 @@ export const DispatchPage = () => {
                 {items.map((it, idx) => (
                   <Grid key={idx} container spacing={1} sx={{ mb: 1, alignItems: 'center' }}>
                     <Grid item xs={12} sm={4}>
-                      <FormControl fullWidth size="small">
-                        <InputLabel>Product</InputLabel>
-                        <Select
-                          label="Product"
-                          value={it.productId || ''}
-                          onChange={(e) => updateItem(idx, 'productId', e.target.value)}
-                        >
-                          {products.map((pr) => (
-                            <MenuItem key={pr.id} value={pr.id}>{pr.name}</MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
+                      <Controller
+                        name={`items.${idx}.productId`}
+                        control={control}
+                        render={({ field }) => (
+                          <TextField
+                            {...field}
+                            select
+                            label="Product"
+                            fullWidth
+                            size="small"
+                          >
+                            {products.map((pr) => (
+                              <MenuItem key={pr.id} value={pr.id}>{pr.name}</MenuItem>
+                            ))}
+                          </TextField>
+                        )}
+                      />
                     </Grid>
                     <Grid item xs={4} sm={2}>
-                      <TextField
-                        size="small"
-                        label="Bricks"
-                        type="number"
-                        fullWidth
-                        value={it.quantityBricks}
-                        onChange={(e) => updateItem(idx, 'quantityBricks', e.target.value)}
+                      <Controller
+                        name={`items.${idx}.quantityBricks`}
+                        control={control}
+                        render={({ field }) => (
+                          <TextField
+                            {...field}
+                            size="small"
+                            label="Bricks"
+                            type="number"
+                            fullWidth
+                            error={Number(it.quantityBricks) > availableStock(it.productId, it.locationId)}
+                            helperText={`${availableStock(it.productId, it.locationId)} available`}
+                          />
+                        )}
                       />
                     </Grid>
                     <Grid item xs={4} sm={3}>
-                      <FormControl fullWidth size="small">
-                        <InputLabel>Location</InputLabel>
-                        <Select
-                          label="Location"
-                          value={it.locationId || ''}
-                          onChange={(e) => updateItem(idx, 'locationId', e.target.value)}
-                        >
-                          {locations.map((l) => (
-                            <MenuItem key={l.id} value={l.id}>{l.name}</MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
+                      <Controller
+                        name={`items.${idx}.locationId`}
+                        control={control}
+                        render={({ field }) => (
+                          <TextField
+                            {...field}
+                            select
+                            label="Location"
+                            fullWidth
+                            size="small"
+                          >
+                            {(locationsWithStock(it.productId).length ? locationsWithStock(it.productId) : locations).map((l) => (
+                              <MenuItem key={l.id} value={l.id}>
+                                {l.name} ({availableStock(it.productId, l.id)})
+                              </MenuItem>
+                            ))}
+                          </TextField>
+                        )}
+                      />
                     </Grid>
                     <Grid item xs={4} sm={2}>
-                      <TextField
-                        size="small"
-                        label="Trolleys (opt)"
-                        type="number"
-                        fullWidth
-                        value={it.quantityTrolleys}
-                        onChange={(e) => updateItem(idx, 'quantityTrolleys', e.target.value)}
+                      <Controller
+                        name={`items.${idx}.quantityTrolleys`}
+                        control={control}
+                        render={({ field }) => (
+                          <TextField
+                            {...field}
+                            size="small"
+                            label="Trolleys (opt)"
+                            type="number"
+                            fullWidth
+                          />
+                        )}
                       />
                     </Grid>
                     <Grid item xs={4} sm={1}>

@@ -41,7 +41,7 @@ import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
-import { coalApi, supplierApi } from '../services/api';
+import { coalApi, supplierApi, paymentApi } from '../services/api';
 
 const purchaseSchema = yup.object({
   supplierId: yup.number().min(1).required('Supplier is required'),
@@ -65,6 +65,16 @@ const consumptionSchema = yup.object({
   remarks: yup.string(),
 });
 
+const paymentSchema = yup.object({
+  amount: yup.number().required('Amount is required').min(0.01),
+  paymentDate: yup.date().required('Payment date is required'),
+  paymentMode: yup.string().required('Payment mode is required'),
+  referenceNumber: yup.string().max(50).notRequired(),
+  remarks: yup.string(),
+});
+
+const PAYMENT_MODES = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'];
+
 export const CoalPage = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -79,7 +89,6 @@ export const CoalPage = () => {
   const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
 
   const [openPurchaseDialog, setOpenPurchaseDialog] = useState(false);
-  const [selectedPurchase, setSelectedPurchase] = useState(null);
 
   const {
     control: purchaseControl,
@@ -148,7 +157,7 @@ export const CoalPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [tabValue, paginationModel, searchText, enqueueSnackbar]);
+  }, [paginationModel, searchText, enqueueSnackbar]);
 
   const loadConsumptions = useCallback(async () => {
     try {
@@ -160,7 +169,7 @@ export const CoalPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [tabValue, paginationModel, searchText, enqueueSnackbar]);
+  }, [paginationModel, searchText, enqueueSnackbar]);
 
   const loadStock = useCallback(async () => {
     try {
@@ -264,6 +273,70 @@ export const CoalPage = () => {
     setTabValue(newValue);
     setSearchText('');
     setPaginationModel({ pageSize: 10, page: 0 });
+  };
+
+  // Add Payment (against a purchase)
+  const [openPaymentDialog, setOpenPaymentDialog] = useState(false);
+  const [paymentPurchase, setPaymentPurchase] = useState(null);
+  const [paymentOutstanding, setPaymentOutstanding] = useState(null);
+  const {
+    control: paymentControl,
+    handleSubmit: handlePaymentSubmit,
+    formState: { paymentErrors },
+    reset: resetPayment,
+  } = useForm({
+    resolver: yupResolver(paymentSchema),
+    defaultValues: {
+      amount: '',
+      paymentDate: new Date().toISOString().split('T')[0],
+      paymentMode: '',
+      referenceNumber: '',
+      remarks: '',
+    },
+    mode: 'onChange',
+  });
+
+  const handleAddPayment = async (purchase) => {
+    setPaymentPurchase(purchase);
+    resetPayment();
+    setOpenPaymentDialog(true);
+    try {
+      const res = await coalApi.getPurchaseOutstanding(purchase.id);
+      setPaymentOutstanding(res.data?.data ?? null);
+    } catch {
+      setPaymentOutstanding(null);
+    }
+  };
+
+  const handleClosePaymentDialog = () => {
+    setOpenPaymentDialog(false);
+    setPaymentPurchase(null);
+    setPaymentOutstanding(null);
+    resetPayment();
+  };
+
+  const onSubmitPayment = async (data) => {
+    try {
+      setLoading(true);
+      await paymentApi.create({
+        supplierId: paymentPurchase.supplierId,
+        purchaseId: paymentPurchase.id,
+        direction: 'OUTGOING',
+        paymentForPurchase: true,
+        amount: parseFloat(data.amount),
+        paymentDate: data.paymentDate,
+        paymentMode: data.paymentMode,
+        referenceNumber: data.referenceNumber || undefined,
+        remarks: data.remarks || undefined,
+      });
+      enqueueSnackbar('Payment recorded successfully', { variant: 'success' });
+      await loadPurchases();
+      handleClosePaymentDialog();
+    } catch (error) {
+      enqueueSnackbar(error.response?.data?.message || 'Failed to record payment', { variant: 'error' });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const purchaseColumns = [
@@ -796,6 +869,78 @@ export const CoalPage = () => {
             Delete
           </Button>
         </DialogActions>
+      </Dialog>
+
+      {/* Add Payment Dialog (against a purchase) */}
+      <Dialog open={openPaymentDialog} onClose={handleClosePaymentDialog} maxWidth="sm" fullWidth fullScreen={isMobile}
+        PaperProps={{ sx: { borderRadius: 2 } }}>
+        <DialogTitle sx={{ pb: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ width: 32, height: 32, borderRadius: '50%', bgcolor: 'success.light', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <WalletIcon sx={{ color: '#fff', fontSize: 18 }} />
+          </Box>
+          Add Payment - {paymentPurchase?.purchaseNumber || ''}
+        </DialogTitle>
+        <form onSubmit={handlePaymentSubmit(onSubmitPayment)}>
+          <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
+            <Grid container spacing={2}>
+              <Grid item xs={6}>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                  Total: <Typography component="span" variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                    ₹{Number(paymentPurchase?.totalAmount)?.toLocaleString('en-IN')}
+                  </Typography>
+                </Typography>
+              </Grid>
+              <Grid item xs={6}>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                  Outstanding: <Typography component="span" variant="body2" sx={{ fontWeight: 600, color: paymentOutstanding > 0 ? 'error.main' : 'success.main' }}>
+                    {paymentOutstanding != null ? `₹${Number(paymentOutstanding)?.toLocaleString('en-IN')}` : '...'}
+                  </Typography>
+                </Typography>
+              </Grid>
+            </Grid>
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <Controller name="amount" control={paymentControl} render={({ field }) => (
+                  <TextField {...field} label="Amount (₹)" type="number" fullWidth
+                    error={!!paymentErrors.amount} helperText={paymentErrors.amount?.message}
+                    inputProps={{ type: 'number', step: '0.01' }} onChange={(e) => field.onChange(e.target.value ? parseFloat(e.target.value) : '')} />
+                )} />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Controller name="paymentDate" control={paymentControl} render={({ field }) => (
+                  <TextField {...field} label="Payment Date" type="date" fullWidth InputLabelProps={{ shrink: true }}
+                    error={!!paymentErrors.paymentDate} helperText={paymentErrors.paymentDate?.message}
+                    onChange={(e) => field.onChange(e.target.value)} />
+                )} />
+              </Grid>
+            </Grid>
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <Controller name="paymentMode" control={paymentControl} render={({ field }) => (
+                  <TextField select {...field} label="Payment Mode" fullWidth
+                    value={field.value || ''} error={!!paymentErrors.paymentMode} helperText={paymentErrors.paymentMode?.message}
+                    onChange={(e) => field.onChange(e.target.value)}>
+                    {PAYMENT_MODES.map((m) => (<MenuItem key={m} value={m}>{m.replace('_', ' ')}</MenuItem>))}
+                  </TextField>
+                )} />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Controller name="referenceNumber" control={paymentControl} render={({ field }) => (
+                  <TextField {...field} label="Reference Number" fullWidth />
+                )} />
+              </Grid>
+            </Grid>
+            <Controller name="remarks" control={paymentControl} render={({ field }) => (
+              <TextField {...field} label="Remarks" multiline rows={2} fullWidth />
+            )} />
+          </DialogContent>
+          <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+            <Button onClick={handleClosePaymentDialog} sx={{ textTransform: 'none' }}>Cancel</Button>
+            <Button variant="contained" type="submit" disabled={loading} sx={{ textTransform: 'none', fontWeight: 600 }}>
+              {loading ? 'Recording...' : 'Record Payment'}
+            </Button>
+          </DialogActions>
+        </form>
       </Dialog>
     </Container>
   );

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -18,6 +18,7 @@ import {
   Card,
   CardContent,
   Chip,
+  MenuItem,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import {
@@ -26,7 +27,7 @@ import {
   Delete as DeleteIcon,
   Search as SearchIcon,
 } from '@mui/icons-material';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
@@ -58,22 +59,23 @@ export const ProductionPage = () => {
     pageSize: 10,
     page: 0,
   });
-  const { control } = useForm();
 
   // Load production batches from API
+  const loadData = useCallback(async () => {
+    try {
+      const pRes = await productionApi.getAll(paginationModel.page, paginationModel.pageSize);
+      setProduction(pRes.data?.data?.content || []);
+    } catch (error) {
+      enqueueSnackbar('Failed to load production batches', { variant: 'error' });
+    }
+  }, [paginationModel, enqueueSnackbar]);
+
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const pRes = await productionApi.getAll(paginationModel.page, paginationModel.pageSize);
-        setProduction(pRes.data?.data?.content || []);
-      } catch (error) {
-        enqueueSnackbar('Failed to load production batches', { variant: 'error' });
-      }
-    };
     loadData();
-  }, [paginationModel]);
+  }, [loadData]);
 
   const {
+    control,
     formState: { errors },
     reset,
     handleSubmit,
@@ -220,7 +222,6 @@ export const ProductionPage = () => {
       sortable: false,
       renderCell: (params) => {
         const row = params.row;
-        const hasUpdate = hasEntitlement('PRODUCTION_UPDATE');
         const hasDelete = hasEntitlement('PRODUCTION_DELETE');
         return (
           <Box sx={{ display: 'flex', gap: 1 }}>
@@ -374,6 +375,7 @@ export const ProductionPage = () => {
       {/* Dialog */}
       <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth fullScreen={isMobile}>
         <DialogTitle>{editingBatch ? 'Edit Production Batch' : 'Create New Production Batch'}</DialogTitle>
+        <form onSubmit={handleSubmit(onSubmit)} sx={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
           <Controller
             name="batchNumber"
@@ -428,9 +430,13 @@ export const ProductionPage = () => {
                 name="status"
                 control={control}
                 render={({ field }) => (
-                  <Select
+                  <TextField
+                    select
                     fullWidth
                     label="Status"
+                    value={field.value || ''}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
                     error={!!errors.status}
                     helperText={errors.status?.message}
                   >
@@ -439,7 +445,7 @@ export const ProductionPage = () => {
                         {status}
                       </MenuItem>
                     ))}
-                  </Select>
+                  </TextField>
                 )}
               />
             </Grid>
@@ -462,6 +468,7 @@ export const ProductionPage = () => {
             {editingBatch ? 'Update' : 'Create'}
           </Button>
         </DialogActions>
+        </form>
       </Dialog>
 
       {/* Delete Confirmation Dialog */}

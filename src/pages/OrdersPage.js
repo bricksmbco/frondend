@@ -31,13 +31,13 @@ import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
-import { customerApi, orderApi } from '../services/api';
+import { customerApi, orderApi, productApi } from '../services/api';
 
 const orderSchema = yup.object({
   orderNumber: yup.string().required('Order number is required').max(50),
   customerId: yup.string().required('Customer is required'),
   orderDate: yup.date().required('Order date is required'),
-  totalAmount: yup.number().min(0).required('Total amount is required'),
+  totalAmount: yup.number().min(0).nullable(),
   status: yup.string().optional(),
   remarks: yup.string().max(500).optional(),
 });
@@ -78,16 +78,30 @@ export const OrdersPage = () => {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [searchText, setSearchText] = useState('');
+  const [products, setProducts] = useState([]);
+  const [orderItems, setOrderItems] = useState([]);
   const [paginationModel, setPaginationModel] = useState({
     pageSize: 10,
     page: 0,
   });
-  const [totalElements, setTotalElements] = useState(0);
+
+  // Load products for the order line-items editor
+  useEffect(() => {
+    const loadProducts = async () => {
+      try {
+        const res = await productApi.getAll({ activeOnly: true });
+        setProducts(Array.isArray(res.data?.data) ? res.data.data : []);
+      } catch (error) {
+        console.error('Failed to load products:', error);
+      }
+    };
+    loadProducts();
+  }, []);
 
   const loadOrders = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await orderApi.getAll(paginationModel.page, paginationModel.pageSize);
+      const res = await orderApi.getAll(paginationModel.page, paginationModel.pageSize, searchText);
       const content = res.data?.data?.content || [];
       // Flatten the customer name for the data grid
       const formattedOrders = content.map(o => ({
@@ -95,13 +109,12 @@ export const OrdersPage = () => {
         customerName: o.customer?.name || 'Unknown'
       }));
       setOrders(formattedOrders);
-      setTotalElements(res.data?.data?.totalElements || 0);
     } catch (error) {
       enqueueSnackbar('Failed to load orders', { variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [paginationModel.page, paginationModel.pageSize, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
 
   useEffect(() => {
     loadOrders();
@@ -137,6 +150,20 @@ export const OrdersPage = () => {
     },
   });
 
+  const addOrderItemRow = () => {
+    setOrderItems((prev) => [
+      ...prev,
+      {
+        productId: products[0]?.id || '',
+        quantityBricks: '',
+        quantityTrolleys: '',
+        ratePerTrolley: '',
+      },
+    ]);
+  };
+
+  const removeOrderItemRow = (idx) => setOrderItems((prev) => prev.filter((_, i) => i !== idx));
+
   const onSubmit = async (data) => {
     try {
       setLoading(true);
@@ -145,12 +172,22 @@ export const OrdersPage = () => {
         await orderApi.updateStatus(editingId, data.status);
         enqueueSnackbar('Order status updated successfully', { variant: 'success' });
       } else {
-        await orderApi.create(data);
+        const payload = { ...data, customerId: Number(data.customerId) };
+        if (orderItems.length) {
+          payload.items = orderItems.map((it) => ({
+            productId: Number(it.productId),
+            quantityBricks: Number(it.quantityBricks),
+            quantityTrolleys: it.quantityTrolleys ? Number(it.quantityTrolleys) : undefined,
+            ratePerTrolley: Number(it.ratePerTrolley),
+          })).filter((it) => it.productId && it.quantityBricks);
+        }
+        await orderApi.create(payload);
         enqueueSnackbar('Order created successfully', { variant: 'success' });
       }
       setOpenDialog(false);
       reset();
       setEditingId(null);
+      setOrderItems([]);
       loadOrders();
     } catch (error) {
       enqueueSnackbar(error.response?.data?.message || 'Failed to save order', { variant: 'error' });
@@ -162,8 +199,10 @@ export const OrdersPage = () => {
   const handleOpenDialog = (order = null) => {
     if (order) {
       setEditingId(order.id);
+      setOrderItems([]);
       reset(order);
     } else {
+      setOrderItems([]);
       reset();
       setEditingId(null);
     }
@@ -174,6 +213,7 @@ export const OrdersPage = () => {
     setOpenDialog(false);
     reset();
     setEditingId(null);
+    setOrderItems([]);
   };
 
   const handleViewOrder = (order) => {
@@ -194,11 +234,19 @@ export const OrdersPage = () => {
     setDeleteDialogOpen(true);
   };
 
-  const confirmDelete = () => {
-    setOrders(orders.filter((o) => o.id !== deletingId));
-    enqueueSnackbar('Order deleted successfully', { variant: 'success' });
-    setDeleteDialogOpen(false);
-    setDeletingId(null);
+  const confirmDelete = async () => {
+    try {
+      setLoading(true);
+      await orderApi.delete(deletingId);
+      enqueueSnackbar('Order deleted successfully', { variant: 'success' });
+      loadOrders();
+    } catch (error) {
+      enqueueSnackbar(error.response?.data?.message || 'Failed to delete order', { variant: 'error' });
+    } finally {
+      setLoading(false);
+      setDeleteDialogOpen(false);
+      setDeletingId(null);
+    }
   };
 
   const cancelDelete = () => {
@@ -434,6 +482,82 @@ export const OrdersPage = () => {
               />
             )}
           />
+
+          {!editingId && (
+            <>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 1 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                  Order Items ({orderItems.length})
+                </Typography>
+                <Button size="small" startIcon={<AddIcon />} onClick={addOrderItemRow} disabled={!products.length}>
+                  Add Item
+                </Button>
+              </Box>
+              {orderItems.length === 0 && (
+                <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
+                  Optional — add line items so the order total is computed from product rates.
+                </Typography>
+              )}
+              {orderItems.map((it, idx) => (
+                <Grid key={idx} container spacing={1} sx={{ mb: 1, alignItems: 'center' }}>
+                  <Grid item xs={12} sm={4}>
+                    <TextField
+                      select
+                      size="small"
+                      label="Product"
+                      fullWidth
+                      value={it.productId}
+                      onChange={(e) => setOrderItems((prev) => prev.map((p, i) => i === idx ? { ...p, productId: e.target.value } : p))}
+                    >
+                      {products.map((pr) => (
+                        <MenuItem key={pr.id} value={pr.id}>{pr.name}</MenuItem>
+                      ))}
+                    </TextField>
+                  </Grid>
+                  <Grid item xs={5} sm={2.5}>
+                    <TextField
+                      size="small"
+                      label="Bricks"
+                      type="number"
+                      fullWidth
+                      value={it.quantityBricks}
+                      onChange={(e) => setOrderItems((prev) => prev.map((p, i) => i === idx ? { ...p, quantityBricks: e.target.value } : p))}
+                    />
+                  </Grid>
+                  <Grid item xs={5} sm={2.5}>
+                    <TextField
+                      size="small"
+                      label="Rate/Trolley"
+                      type="number"
+                      fullWidth
+                      value={it.ratePerTrolley}
+                      onChange={(e) => setOrderItems((prev) => prev.map((p, i) => i === idx ? { ...p, ratePerTrolley: e.target.value } : p))}
+                    />
+                  </Grid>
+                  <Grid item xs={5} sm={2.5}>
+                    <TextField
+                      size="small"
+                      label="Trolleys (opt)"
+                      type="number"
+                      fullWidth
+                      value={it.quantityTrolleys}
+                      onChange={(e) => setOrderItems((prev) => prev.map((p, i) => i === idx ? { ...p, quantityTrolleys: e.target.value } : p))}
+                    />
+                  </Grid>
+                  <Grid item xs={7} sm={0.5} sx={{ display: { xs: 'block', sm: 'none' }, justifyContent: 'flex-end' }}>
+                    <IconButton size="small" color="error" onClick={() => removeOrderItemRow(idx)}>
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Grid>
+                  <Grid item xs={0} sm={0.5} sx={{ display: { xs: 'none', sm: 'flex' }, justifyContent: 'flex-end', alignItems: 'center' }}>
+                    <IconButton size="small" color="error" onClick={() => removeOrderItemRow(idx)}>
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Grid>
+                </Grid>
+              ))}
+            </>
+          )}
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={handleCloseDialog}>Cancel</Button>

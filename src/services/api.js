@@ -131,11 +131,12 @@ export const productApi = {
 // Order APIs
 export const orderApi = {
   create: (data) => api.post('/orders', data),
-  getAll: (page = 0, size = 20) =>
-    api.get('/orders', { params: { page, size } }),
+  getAll: (page = 0, size = 20, search = '') =>
+    api.get('/orders', { params: { page, size, search } }),
   getById: (id) => api.get(`/orders/${id}`),
   updateStatus: (id, status) =>
     api.patch(`/orders/${id}/status`, null, { params: { status } }),
+  delete: (id) => api.delete(`/orders/${id}`),
 };
 
 // Payment APIs

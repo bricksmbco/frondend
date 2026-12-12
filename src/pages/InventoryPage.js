@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -19,6 +19,7 @@ import {
   CardContent,
   Chip,
   Alert,
+  MenuItem,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import {
@@ -27,9 +28,9 @@ import {
   Delete as DeleteIcon,
   Search as SearchIcon,
   WarningAmber as WarningIcon,
-  LocalTransport as TransportIcon,
+  LocalShipping as TransportIcon,
 } from '@mui/icons-material';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
@@ -57,34 +58,36 @@ export const InventoryPage = () => {
     pageSize: 10,
     page: 0,
   });
-  const { control } = useForm();
+  const [loading, setLoading] = useState(false);
 
   // Load inventory, transactions, and locations from API
+  const loadData = useCallback(async () => {
+    try {
+      const iRes = await inventoryApi.getAll(paginationModel.page, paginationModel.pageSize);
+      setInventory(iRes.data?.data?.content || []);
+    } catch (error) {
+      enqueueSnackbar('Failed to load inventory', { variant: 'error' });
+    }
+    try {
+      const tRes = await inventoryApi.getTransactions(paginationModel.page, paginationModel.pageSize);
+      setTransactions(tRes.data?.data?.content || []);
+    } catch (error) {
+      enqueueSnackbar('Failed to load transactions', { variant: 'error' });
+    }
+    try {
+      const lRes = await inventoryApi.getLocations();
+      setLocations(lRes.data?.data?.content || []);
+    } catch (error) {
+      enqueueSnackbar('Failed to load locations', { variant: 'error' });
+    }
+  }, [paginationModel, enqueueSnackbar]);
+
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const iRes = await inventoryApi.getAll(paginationModel.page, paginationModel.pageSize);
-        setInventory(iRes.data?.data?.content || []);
-      } catch (error) {
-        enqueueSnackbar('Failed to load inventory', { variant: 'error' });
-      }
-      try {
-        const tRes = await inventoryApi.getTransactions(paginationModel.page, paginationModel.pageSize);
-        setTransactions(tRes.data?.data?.content || []);
-      } catch (error) {
-        enqueueSnackbar('Failed to load transactions', { variant: 'error' });
-      }
-      try {
-        const lRes = await inventoryApi.getLocations();
-        setLocations(lRes.data?.data?.content || []);
-      } catch (error) {
-        enqueueSnackbar('Failed to load locations', { variant: 'error' });
-      }
-    };
     loadData();
-  }, [paginationModel]);
+  }, [loadData]);
 
   const {
+    control,
     formState: { errors },
     reset,
     handleSubmit,
@@ -95,9 +98,9 @@ export const InventoryPage = () => {
       locationId: yup.number().min(1, 'Location ID must be positive').notRequired(),
     })),
     defaultValues: {
-      productId: null as number | null,
+      productId: null,
       quantity: 0,
-      locationId: null as number | null,
+      locationId: null,
     },
     mode: 'onChange',
   });
@@ -406,6 +409,7 @@ export const InventoryPage = () => {
 
       {/* Location Filter + Adjust Stock Section (admin only) */}
       {hasEntitlement('INVENTORY_UPDATE') && (
+        <>
         <Grid container spacing={2} sx={{ mb: 3, mt: 3 }}>
           <Grid item xs={12} sm={6}>
             <Typography variant="h6" sx={{ fontWeight: 600, color: theme.palette.text.primary, mb: 1 }}>
@@ -466,12 +470,20 @@ export const InventoryPage = () => {
                   render={({ field }) => (
                     <TextField
                       {...field}
-                      label="Location ID"
-                      type="number"
+                      select
+                      label="Location"
                       fullWidth
+                      value={field.value ?? ''}
                       error={!!errors.locationId}
                       helperText={errors.locationId?.message}
-                    />
+                    >
+                      <MenuItem value="">No location</MenuItem>
+                      {locations.map((loc) => (
+                        <MenuItem key={loc.id} value={loc.id}>
+                          {loc.name || loc.locationName || `Location ${loc.id}`}
+                        </MenuItem>
+                      ))}
+                    </TextField>
                   )}
                 />
               </DialogContent>
@@ -498,7 +510,8 @@ export const InventoryPage = () => {
             <Button onClick={confirmDelete} color="error" variant="contained">Delete</Button>
           </DialogActions>
         </Dialog>
-      </Grid>
+        </>
+      )}
     </Container>
   );
 };
