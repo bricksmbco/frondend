@@ -150,6 +150,22 @@ export const OrdersPage = () => {
     },
   });
 
+  const updateOrderItemRow = (idx, field, value) => {
+    setOrderItems((prev) => prev.map((item, i) => {
+      if (i !== idx) return item;
+      const updated = { ...item, [field]: value };
+      const product = products.find(p => p.id === Number(updated.productId));
+      const bpt = product?.bricksPerTrolley || 1500;
+
+      if (field === 'quantityTrolleys') {
+        updated.quantityBricks = value ? Math.round(Number(value) * bpt) : '';
+      } else if (field === 'quantityBricks' && updated.quantityTrolleys) {
+        // Option to keep them in sync if both are edited
+      }
+      return updated;
+    }));
+  };
+
   const addOrderItemRow = () => {
     setOrderItems((prev) => [
       ...prev,
@@ -157,7 +173,7 @@ export const OrdersPage = () => {
         productId: products[0]?.id || '',
         quantityBricks: '',
         quantityTrolleys: '',
-        ratePerTrolley: '',
+        ratePerTrolley: products[0]?.currentPrice || '', // Assuming product has currentPrice if fetched via productApi.getAll
       },
     ]);
   };
