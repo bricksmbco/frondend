@@ -61,6 +61,8 @@ export const RolesPage = () => {
   const [entitlements, setEntitlements] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
+  const [totalRows, setTotalRows] = useState(0);
 
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -76,14 +78,16 @@ export const RolesPage = () => {
   const loadRoles = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await roleApi.getAll();
-      setRoles(response.data.data || []);
+      const response = await roleApi.getAll(paginationModel.page, paginationModel.pageSize);
+      const data = response.data.data;
+      setRoles(data.content || []);
+      setTotalRows(data.totalElements || 0);
     } catch (error) {
       enqueueSnackbar(error.response?.data?.message || 'Failed to load roles', { variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, enqueueSnackbar]);
 
   const loadEntitlements = useCallback(async () => {
     try {
@@ -257,6 +261,10 @@ export const RolesPage = () => {
             rows={roles}
             columns={columns}
             loading={loading}
+            paginationMode="server"
+            paginationModel={paginationModel}
+            onPaginationModelChange={setPaginationModel}
+            rowCount={totalRows}
             pageSizeOptions={[10, 25, 50]}
             checkboxSelection
             disableRowSelectionOnClick

@@ -58,15 +58,20 @@ export const InventoryPage = () => {
     pageSize: 10,
     page: 0,
   });
+  const [totalRows, setTotalRows] = useState(0);
   const [loading, setLoading] = useState(false);
 
   // Load inventory, transactions, and locations from API
   const loadData = useCallback(async () => {
     try {
-      const iRes = await inventoryApi.getAll(paginationModel.page, paginationModel.pageSize);
+      setLoading(true);
+      const iRes = await inventoryApi.getAll(paginationModel.page, paginationModel.pageSize, searchText);
       setInventory(iRes.data?.data?.content || []);
+      setTotalRows(iRes.data?.data?.totalElements || 0);
     } catch (error) {
       enqueueSnackbar('Failed to load inventory', { variant: 'error' });
+    } finally {
+      setLoading(false);
     }
     try {
       const tRes = await inventoryApi.getTransactions(paginationModel.page, paginationModel.pageSize);
@@ -80,7 +85,7 @@ export const InventoryPage = () => {
     } catch (error) {
       enqueueSnackbar('Failed to load locations', { variant: 'error' });
     }
-  }, [paginationModel, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
 
   useEffect(() => {
     loadData();
@@ -352,7 +357,10 @@ export const InventoryPage = () => {
           fullWidth
           placeholder="Search inventory by product name or code..."
           value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setPaginationModel((m) => ({ ...m, page: 0 }));
+          }}
           InputProps={{
             startAdornment: <SearchIcon sx={{ mr: 1, color: theme.palette.text.secondary }} />,
           }}
@@ -365,8 +373,10 @@ export const InventoryPage = () => {
         <DataGrid
           rows={inventory}
           columns={columns}
+          paginationMode="server"
           paginationModel={paginationModel}
           onPaginationModelChange={setPaginationModel}
+          rowCount={totalRows}
           pageSizeOptions={[5, 10, 25]}
           loading={loading}
           disableColumnMenu

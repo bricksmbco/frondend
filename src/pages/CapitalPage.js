@@ -82,6 +82,7 @@ export const CapitalPage = () => {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [summary, setSummary] = useState({ totalAmount: 0, investedAmount: 0, remainingAmount: 0 });
   const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
+  const [totalRows, setTotalRows] = useState(0);
   const [openPaymentDialog, setOpenPaymentDialog] = useState(false);
 
   const summarySchema = yup.object({
@@ -152,6 +153,7 @@ export const CapitalPage = () => {
         setLoading(true);
         const response = await capitalApi.getByYear(selectedYear, paginationModel.page, paginationModel.pageSize);
         setInvestments(response.data.data?.content || []);
+        setTotalRows(response.data.data?.totalElements || 0);
 
         const summaryRes = await capitalApi.getYearSummary(selectedYear);
         setSummary(summaryRes.data.data || { totalAmount: 0, investedAmount: 0, remainingAmount: 0 });
@@ -163,7 +165,7 @@ export const CapitalPage = () => {
       }
     };
     loadInvestments();
-  }, [selectedYear, paginationModel, enqueueSnackbar]);
+  }, [selectedYear, paginationModel.page, paginationModel.pageSize, enqueueSnackbar]);
 
   const onSubmit = async (data) => {
     try {
@@ -385,8 +387,10 @@ export const CapitalPage = () => {
         <DataGrid
           rows={investments}
           columns={columns}
+          paginationMode="server"
           paginationModel={paginationModel}
           onPaginationModelChange={setPaginationModel}
+          rowCount={totalRows}
           pageSizeOptions={[5, 10, 25]}
           loading={loading}
           disableColumnMenu

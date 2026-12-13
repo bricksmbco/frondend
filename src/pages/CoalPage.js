@@ -87,6 +87,8 @@ export const CoalPage = () => {
   const [searchText, setSearchText] = useState('');
   const [suppliers, setSuppliers] = useState([]);
   const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
+  const [purchasesTotalRows, setPurchasesTotalRows] = useState(0);
+  const [consumptionsTotalRows, setConsumptionsTotalRows] = useState(0);
 
   const [openPurchaseDialog, setOpenPurchaseDialog] = useState(false);
 
@@ -151,25 +153,29 @@ export const CoalPage = () => {
     try {
       setLoading(true);
       const response = await coalApi.getPurchases(paginationModel.page, paginationModel.pageSize, searchText);
-      setPurchases(response.data?.data?.content || []);
+      const data = response.data?.data;
+      setPurchases(data?.content || []);
+      setPurchasesTotalRows(data?.totalElements || 0);
     } catch (error) {
       enqueueSnackbar('Failed to load purchases', { variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [paginationModel, searchText, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
 
   const loadConsumptions = useCallback(async () => {
     try {
       setLoading(true);
       const response = await coalApi.getConsumptions(paginationModel.page, paginationModel.pageSize, searchText);
-      setConsumptions(response.data?.data?.content || []);
+      const data = response.data?.data;
+      setConsumptions(data?.content || []);
+      setConsumptionsTotalRows(data?.totalElements || 0);
     } catch (error) {
       enqueueSnackbar('Failed to load consumptions', { variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [paginationModel, searchText, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
 
   const loadStock = useCallback(async () => {
     try {
@@ -640,7 +646,10 @@ export const CoalPage = () => {
             fullWidth
             placeholder={`Search ${tabValue === 0 ? 'purchases by number or truck' : 'consumptions by batch or shift'}...`}
             value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              setPaginationModel((m) => ({ ...m, page: 0 }));
+            }}
             InputProps={{
               startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
             }}
@@ -653,8 +662,10 @@ export const CoalPage = () => {
             <DataGrid
               rows={purchases}
               columns={purchaseColumns}
+              paginationMode="server"
               paginationModel={paginationModel}
               onPaginationModelChange={setPaginationModel}
+              rowCount={purchasesTotalRows}
               pageSizeOptions={[5, 10, 25]}
               loading={loading}
               disableColumnMenu
@@ -670,8 +681,10 @@ export const CoalPage = () => {
             <DataGrid
               rows={consumptions}
               columns={consumptionColumns}
+              paginationMode="server"
               paginationModel={paginationModel}
               onPaginationModelChange={setPaginationModel}
+              rowCount={consumptionsTotalRows}
               pageSizeOptions={[5, 10, 25]}
               loading={loading}
               disableColumnMenu

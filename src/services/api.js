@@ -56,7 +56,7 @@ export const employeeApi = {
 // User Account APIs (login credentials, tied 1:1 to an employee)
 export const userApi = {
   create: (data) => api.post('/users', data),
-  getAll: () => api.get('/users'),
+  getAll: (page = 0, size = 20) => api.get('/users', { params: { page, size } }),
   getById: (id) => api.get(`/users/${id}`),
   enable: (id) => api.patch(`/users/${id}/enable`),
   disable: (id) => api.patch(`/users/${id}/disable`),
@@ -67,7 +67,7 @@ export const userApi = {
 // Role APIs (bundles of entitlements)
 export const roleApi = {
   create: (data) => api.post('/roles', data),
-  getAll: () => api.get('/roles'),
+  getAll: (page = 0, size = 20) => api.get('/roles', { params: { page, size } }),
   getById: (id) => api.get(`/roles/${id}`),
   update: (id, data) => api.put(`/roles/${id}`, data),
   assignEntitlements: (id, entitlementCodes) =>
@@ -154,6 +154,8 @@ export const paymentApi = {
 
 // Inventory APIs
 export const inventoryApi = {
+  getAll: (page = 0, size = 20, search = '') =>
+    api.get('/inventory/stocks', { params: { page, size, search } }),
   getStock: () => api.get('/inventory/stocks'),
   getTransactions: (page = 0, size = 20) =>
     api.get('/inventory/transactions', { params: { page, size } }),
@@ -166,6 +168,9 @@ export const inventoryApi = {
     api.post(`/inventory/stocks/${productId}/location/${locationId}`, null, {
       params: { quantityBricks, notes }
     }),
+  update: (id, data) => api.put(`/inventory/stocks/${id}`, data),
+  create: (data) => api.post('/inventory/stocks', data),
+  delete: (id) => api.delete(`/inventory/stocks/${id}`),
 };
 
 // Production APIs

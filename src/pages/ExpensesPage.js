@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -65,6 +65,7 @@ export const ExpensesPage = () => {
     pageSize: 10,
     page: 0,
   });
+  const [totalRows, setTotalRows] = useState(0);
 
   const {
     control,
@@ -88,27 +89,30 @@ export const ExpensesPage = () => {
   });
 
   // Load expenses
+  const loadExpenses = useCallback(async () => {
+    try {
+      setLoading(true);
+      const response = await expenseApi.getAll(
+        paginationModel.page,
+        paginationModel.pageSize,
+        searchText,
+        dateRange.start,
+        dateRange.end,
+        category
+      );
+      const data = response.data.data;
+      setExpenses(data.content || []);
+      setTotalRows(data.totalElements || 0);
+    } catch (error) {
+      enqueueSnackbar('Failed to load expenses', { variant: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  }, [paginationModel.page, paginationModel.pageSize, searchText, dateRange, category, enqueueSnackbar]);
+
   useEffect(() => {
-    const loadExpenses = async () => {
-      try {
-        setLoading(true);
-        const response = await expenseApi.getAll(
-          paginationModel.page,
-          paginationModel.pageSize,
-          searchText,
-          dateRange.start,
-          dateRange.end,
-          category
-        );
-        setExpenses(response.data.data.content);
-        setLoading(false);
-      } catch (error) {
-        enqueueSnackbar('Failed to load expenses', { variant: 'error' });
-        setLoading(false);
-      }
-    };
     loadExpenses();
-  }, [paginationModel, searchText, dateRange, category, enqueueSnackbar]);
+  }, [loadExpenses]);
 
   const onSubmit = async (data) => {
     try {
@@ -246,7 +250,10 @@ export const ExpensesPage = () => {
               fullWidth
               placeholder="Search by number..."
               value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
+              onChange={(e) => {
+                setSearchText(e.target.value);
+                setPaginationModel((m) => ({ ...m, page: 0 }));
+              }}
               InputProps={{
                 startAdornment: <SearchIcon sx={{ mr: 1, color: theme.palette.text.secondary }} />
               }}
@@ -325,8 +332,10 @@ export const ExpensesPage = () => {
           <DataGrid
             rows={expenses}
             columns={columns}
+            paginationMode="server"
             paginationModel={paginationModel}
             onPaginationModelChange={setPaginationModel}
+            rowCount={totalRows}
             pageSizeOptions={[5, 10, 25]}
             loading={loading}
             disableColumnMenu

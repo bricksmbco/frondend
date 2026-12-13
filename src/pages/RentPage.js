@@ -118,6 +118,7 @@ export const RentPage = () => {
   const [searchText, setSearchText] = useState('');
   const [filterType, setFilterType] = useState('');
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 });
+  const [totalRows, setTotalRows] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [stats, setStats] = useState({ total: 0, active: 0, totalAmount: 0 });
 
@@ -190,13 +191,13 @@ export const RentPage = () => {
     try {
       const res = await rentApi.getAll(paginationModel.page, paginationModel.pageSize, searchText, filterType);
       setRents(res.data.data?.content || []);
-      setTotalPages(res.data.data?.totalPages || 0);
+      setTotalRows(res.data.data?.totalElements || 0);
     } catch (error) {
       enqueueSnackbar('Failed to load rent records', { variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [paginationModel, searchText, filterType, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, searchText, filterType, enqueueSnackbar]);
 
   const fetchStats = useCallback(async () => {
     try {
@@ -216,7 +217,7 @@ export const RentPage = () => {
     fetchRents();
     fetchStats();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paginationModel, searchText, filterType]);
+  }, [fetchRents, fetchStats]);
 
   const handleOpenDialog = (rent = null) => {
     setEditingId(rent?.id || null);
@@ -643,7 +644,10 @@ export const RentPage = () => {
               fullWidth
               placeholder="Search by rent # or owner..."
               value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
+              onChange={(e) => {
+                setSearchText(e.target.value);
+                setPaginationModel((m) => ({ ...m, page: 0 }));
+              }}
               InputProps={{
                 startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
               }}
@@ -675,10 +679,11 @@ export const RentPage = () => {
           rows={rents}
           columns={columns}
           loading={loading}
+          paginationMode="server"
           paginationModel={paginationModel}
           onPaginationModelChange={setPaginationModel}
           pageSizeOptions={[10, 20, 50]}
-          rowCount={Math.max(totalPages * paginationModel.pageSize, rents.length)}
+          rowCount={totalRows}
           disableRowSelectionOnClick
           getRowId={(row) => row.id}
           sx={{

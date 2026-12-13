@@ -102,6 +102,7 @@ export const PaymentsPage = () => {
   const [editingId, setEditingId] = useState(null);
   const [searchText, setSearchText] = useState('');
   const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
+  const [totalRows, setTotalRows] = useState(0);
 
   // KPI Stats
   const [totalPayments, setTotalPayments] = useState(0);
@@ -134,6 +135,22 @@ export const PaymentsPage = () => {
   // Watch the customer/direction so dependent dropdowns update live
   const watchedCustomerId = useWatch({ control, name: 'customerId' });
   const watchedDirection = useWatch({ control, name: 'direction' });
+  const watchedOrderId = useWatch({ control, name: 'orderId' });
+  const watchedAmount = useWatch({ control, name: 'amount' });
+
+  // Max payable for the selected order. The backend counts only COMPLETED payments,
+  // and this form always submits COMPLETED, so when editing the amount in the form is
+  // already inside the order's paid total and must be added back (server excludes it).
+  const selectedOrder = orders.find((o) => String(o.id) === String(watchedOrderId));
+  const orderBalance = selectedOrder
+    ? (Number.isFinite(Number(selectedOrder.balanceAmount))
+        ? Number(selectedOrder.balanceAmount)
+        : Math.max(0, Number(selectedOrder.totalAmount) || 0))
+    : null;
+  const maxPayable = orderBalance == null
+    ? null
+    : orderBalance + (editingId ? (Number(watchedAmount) || 0) : 0);
+  const overPaying = maxPayable != null && (Number(watchedAmount) || 0) > maxPayable;
 
   // Load customers, suppliers and orders for dropdowns
   useEffect(() => {
@@ -168,7 +185,9 @@ export const PaymentsPage = () => {
       try {
         setLoading(true);
         const response = await paymentApi.getAll(paginationModel.page, paginationModel.pageSize, searchText);
-        setPayments(response.data.data.content || []);
+        const data = response.data?.data || {};
+        setPayments(data.content || []);
+        setTotalRows(data.totalElements || 0);
         setLoading(false);
       } catch (error) {
         enqueueSnackbar('Failed to load payments', { variant: 'error' });
@@ -205,15 +224,21 @@ export const PaymentsPage = () => {
 
   const onSubmit = async (data) => {
     try {
+      // Client-side pre-block for overpayment (the backend enforces this authoritatively).
+      if (overPaying) {
+        enqueueSnackbar(`Payment exceeds the order balance — max payable ₹${maxPayable.toLocaleString('en-IN')}`, { variant: 'error' });
+        return;
+      }
       setLoading(true);
       // Backend binds the Payment entity directly (numeric Long ids, enum strings).
       // Blank string ids would fail deserialization — normalize to null.
       const isOutgoing = data.direction === 'OUTGOING';
       const payload = {
         ...data,
-        customerId: !isOutgoing ? (data.customerId ? Number(data.customerId) : null) : null,
-        supplierId: isOutgoing ? (data.supplierId ? Number(data.supplierId) : null) : null,
-        orderId: data.orderId ? Number(data.orderId) : null,
+        customerId: !isOutgoing && data.customerId !== '' && data.customerId != null ? Number(data.customerId) : null,
+        supplierId: isOutgoing && data.supplierId !== '' && data.supplierId != null ? Number(data.supplierId) : null,
+        orderId: data.orderId !== '' && data.orderId != null ? Number(data.orderId) : null,
+        amount: Number(data.amount) || 0,
         direction: data.direction || 'INCOMING',
         paymentForPurchase: false,
         status: data.status || 'COMPLETED',
@@ -230,9 +255,12 @@ export const PaymentsPage = () => {
       setEditingId(null);
       // Reload payments
       const response = await paymentApi.getAll(paginationModel.page, paginationModel.pageSize, searchText);
-      setPayments(response.data.data.content || []);
+      const resData = response.data?.data || {};
+      setPayments(resData.content || []);
+      setTotalRows(resData.totalElements || 0);
     } catch (error) {
-      enqueueSnackbar(error.response?.data?.message || 'Failed to save payment', { variant: 'error' });
+      const errMsg = error.response?.data?.message || error.response?.data?.error || error.message || 'Failed to save payment';
+      enqueueSnackbar(errMsg, { variant: 'error', autoHideDuration: 6000 });
     } finally {
       setLoading(false);
     }
@@ -434,7 +462,10 @@ export const PaymentsPage = () => {
           fullWidth
           placeholder="Search payments..."
           value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setPaginationModel((m) => ({ ...m, page: 0 }));
+          }}
           InputProps={{
             startAdornment: <SearchIcon sx={{ mr: 1, color: theme.palette.text.secondary }} />,
           }}
@@ -447,8 +478,10 @@ export const PaymentsPage = () => {
         <DataGrid
           rows={payments}
           columns={columns}
+          paginationMode="server"
           paginationModel={paginationModel}
           onPaginationModelChange={setPaginationModel}
+          rowCount={totalRows}
           pageSizeOptions={[5, 10, 25]}
           loading={loading}
           disableColumnMenu
@@ -560,14 +593,29 @@ export const PaymentsPage = () => {
                       ? ord.customerId === Number(watchedCustomerId) || ord.customer?.id === Number(watchedCustomerId)
                       : true
                   )
-                  .map((ord) => (
-                    <MenuItem key={ord.id} value={ord.id}>
-                      {ord.orderNumber} - ₹{ord.totalAmount?.toLocaleString()}
-                    </MenuItem>
-                  ))}
+                  .map((ord) => {
+                    const total = Number(ord.totalAmount) || 0;
+                    const balance = Number(ord.balanceAmount);
+                    const isBal = Number.isFinite(balance) ? balance : Math.max(0, total);
+                    const label = isBal > 0
+                      ? `${ord.orderNumber} - ₹${total.toLocaleString('en-IN')} (balance ₹${isBal.toLocaleString('en-IN')})`
+                      : `${ord.orderNumber} - ₹${total.toLocaleString('en-IN')} (settled)`;
+                    return (
+                      <MenuItem key={ord.id} value={ord.id}>
+                        {label}
+                      </MenuItem>
+                    );
+                  })}
               </TextField>
             )}
           />
+          {selectedOrder && (
+            <Typography variant="caption" sx={{ color: overPaying ? theme.palette.error.main : theme.palette.text.secondary, fontWeight: 600 }}>
+              {orderBalance > 0
+                ? `Outstanding balance ₹${orderBalance.toLocaleString('en-IN')} — you can pay up to ${maxPayable ? `₹${maxPayable.toLocaleString('en-IN')}` : '₹0'}`
+                : 'This order is fully settled'}
+            </Typography>
+          )}
 
           <Grid container spacing={2}>
             <Grid item xs={12} sm={6}>
@@ -600,8 +648,12 @@ export const PaymentsPage = () => {
                     InputProps={{
                       startAdornment: <InputAdornment position="start">₹</InputAdornment>,
                     }}
-                    error={!!errors.amount}
-                    helperText={errors.amount?.message}
+                    error={!!errors.amount || overPaying}
+                    helperText={
+                      overPaying
+                        ? `Exceeds order balance — max payable ₹${maxPayable.toLocaleString('en-IN')}`
+                        : errors.amount?.message
+                    }
                   />
                 )}
               />

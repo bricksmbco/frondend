@@ -65,6 +65,7 @@ export const CustomersPage = () => {
     pageSize: 10,
     page: 0,
   });
+  const [totalRows, setTotalRows] = useState(0);
 
   const {
     control,
@@ -97,7 +98,9 @@ export const CustomersPage = () => {
       const response = await customerApi.getAll(paginationModel.page, paginationModel.pageSize, searchText, activeParam);
       console.log('Full response:', response);
       console.log('Content length:', response.data?.data?.content?.length);
-      setCustomers(response.data.data.content);
+      const data = response.data?.data || {};
+      setCustomers(data.content || []);
+      setTotalRows(data.totalElements || 0);
       setLoading(false);
     } catch (error) {
       console.error('loadCustomers error:', error);
@@ -125,7 +128,9 @@ export const CustomersPage = () => {
       setEditingId(null);
       // Refresh customers after create/update
       const response = await customerApi.getAll(paginationModel.page, paginationModel.pageSize, searchText, true);
-      setCustomers(response.data.data.content);
+      const data = response.data?.data || {};
+      setCustomers(data.content || []);
+      setTotalRows(data.totalElements || 0);
     } catch (error) {
       enqueueSnackbar(error.response?.data?.message || 'Failed to save customer', { variant: 'error' });
     } finally {
@@ -312,7 +317,10 @@ export const CustomersPage = () => {
           fullWidth
           placeholder="Search customers by name, code, or mobile..."
           value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setPaginationModel((m) => ({ ...m, page: 0 }));
+          }}
           InputProps={{
             startAdornment: <SearchIcon sx={{ mr: 1, color: theme.palette.text.secondary }} />
           }}
@@ -325,8 +333,10 @@ export const CustomersPage = () => {
           <DataGrid
             rows={customers}
             columns={columns}
+            paginationMode="server"
             paginationModel={paginationModel}
             onPaginationModelChange={setPaginationModel}
+            rowCount={totalRows}
             pageSizeOptions={[5, 10, 25]}
             loading={loading}
             disableColumnMenu

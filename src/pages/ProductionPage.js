@@ -38,10 +38,10 @@ const PRODUCTION_STATUSES = ['ACTIVE', 'COMPLETED', 'CANCELLED'];
 
 const getStatusColor = (status) => {
   switch (status) {
-    case 'ACTIVE': return 'default';
+    case 'ACTIVE': return 'info';
     case 'COMPLETED': return 'success';
     case 'CANCELLED': return 'error';
-    default: return 'default';
+    default: return 'info';
   }
 };
 
@@ -59,16 +59,21 @@ export const ProductionPage = () => {
     pageSize: 10,
     page: 0,
   });
+  const [totalRows, setTotalRows] = useState(0);
 
   // Load production batches from API
   const loadData = useCallback(async () => {
     try {
+      setLoading(true);
       const pRes = await productionApi.getAll(paginationModel.page, paginationModel.pageSize);
       setProduction(pRes.data?.data?.content || []);
+      setTotalRows(pRes.data?.data?.totalElements || 0);
     } catch (error) {
       enqueueSnackbar('Failed to load production batches', { variant: 'error' });
+    } finally {
+      setLoading(false);
     }
-  }, [paginationModel, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, enqueueSnackbar]);
 
   useEffect(() => {
     loadData();
@@ -314,7 +319,7 @@ export const ProductionPage = () => {
                 </Typography>
                 <Chip
                   label="▲"
-                  color={theme.palette.success.main}
+                  color="success"
                   size="small"
                   variant="outlined"
                 />
@@ -342,7 +347,10 @@ export const ProductionPage = () => {
           fullWidth
           placeholder="Search batches by code or product name..."
           value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setPaginationModel((m) => ({ ...m, page: 0 }));
+          }}
           InputProps={{
             startAdornment: <SearchIcon sx={{ mr: 1, color: theme.palette.text.secondary }} />,
           }}
@@ -355,8 +363,10 @@ export const ProductionPage = () => {
         <DataGrid
           rows={production}
           columns={columns}
+          paginationMode="server"
           paginationModel={paginationModel}
           onPaginationModelChange={setPaginationModel}
+          rowCount={totalRows}
           pageSizeOptions={[5, 10, 25]}
           loading={loading}
           disableColumnMenu

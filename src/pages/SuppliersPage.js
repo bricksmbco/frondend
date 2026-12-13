@@ -73,6 +73,7 @@ export const SuppliersPage = () => {
   const [editingId, setEditingId] = useState(null);
   const [searchText, setSearchText] = useState('');
   const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
+  const [totalRows, setTotalRows] = useState(0);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [selectedSupplierId, setSelectedSupplierId] = useState(null);
@@ -105,13 +106,15 @@ export const SuppliersPage = () => {
     try {
       setLoading(true);
       const response = await supplierApi.getAll(paginationModel.page, paginationModel.pageSize, searchText);
-      setSuppliers(response.data.data.content || []);
+      const data = response.data.data;
+      setSuppliers(data.content || []);
+      setTotalRows(data.totalElements || 0);
     } catch (error) {
       enqueueSnackbar(error.response?.data?.message || 'Failed to load suppliers', { variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [paginationModel, searchText, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
 
   useEffect(() => {
     loadSuppliers();
@@ -315,7 +318,10 @@ export const SuppliersPage = () => {
           fullWidth
           placeholder="Search suppliers by name, code, or mobile..."
           value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setPaginationModel((m) => ({ ...m, page: 0 }));
+          }}
           InputProps={{
             startAdornment: <SearchIcon sx={{ mr: 1, color: theme.palette.text.secondary }} />,
           }}
@@ -335,8 +341,10 @@ export const SuppliersPage = () => {
             <DataGrid
               rows={suppliers}
               columns={columns}
+              paginationMode="server"
               paginationModel={paginationModel}
               onPaginationModelChange={setPaginationModel}
+              rowCount={totalRows}
               pageSizeOptions={[5, 10, 25]}
               loading={loading}
               disableColumnMenu
