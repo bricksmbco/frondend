@@ -113,16 +113,22 @@ export const InventoryPage = () => {
   const onSubmit = async (data) => {
     try {
       setLoading(true);
-      const payload = {
-        productId: Number(data.productId),
-        quantity: Number(data.quantity),
-        locationId: data.locationId !== null && data.locationId !== undefined ? Number(data.locationId) : undefined,
-      };
+      const productId = Number(data.productId);
+      const locationId = data.locationId !== null && data.locationId !== undefined ? Number(data.locationId) : null;
+      const quantity = Number(data.quantity);
+
+      if (!locationId) {
+        enqueueSnackbar('Location is required to add stock', { variant: 'warning' });
+        return;
+      }
+
       if (editingId) {
-        await inventoryApi.update(editingId, payload);
+        // For editing, we might want to use adjustStock or update
+        // But the backend createOrUpdateStock is more suitable for "Add Stock"
+        await inventoryApi.addStock(productId, locationId, quantity, 'Manual stock update');
         enqueueSnackbar('Inventory updated successfully', { variant: 'success' });
       } else {
-        await inventoryApi.create(payload);
+        await inventoryApi.addStock(productId, locationId, quantity, 'Initial manual stock');
         enqueueSnackbar('Inventory record created successfully', { variant: 'success' });
       }
       setOpenDialog(false);

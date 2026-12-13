@@ -183,6 +183,13 @@ export const productionApi = {
     api.patch(`/production/batches/${id}/status`, null, { params: { status } }),
   updateStage: (id, stage) =>
     api.patch(`/production/batches/${id}/stage`, null, { params: { stage } }),
+
+  // Production Output APIs
+  recordOutput: (batchId, data) => api.post(`/production/batches/${batchId}/output`, data),
+  recordOutputWithLocation: (batchId, data) => api.post(`/production/batches/${batchId}/output/location`, data),
+  completeBatchAndMoveToInventory: (batchId, data) => api.post(`/production/batches/${batchId}/complete-and-move`, data),
+  getOutputs: (page = 0, size = 20) => api.get('/production/batches/outputs', { params: { page, size } }),
+  getOutputsByBatch: (batchId) => api.get(`/production/batches/${batchId}/outputs`),
 };
 
 // Dispatch APIs

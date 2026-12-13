@@ -19,6 +19,7 @@ import {
   CardContent,
   Chip,
   MenuItem,
+  CircularProgress,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import {
@@ -26,15 +27,18 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   Search as SearchIcon,
+  CheckCircle as CompleteIcon,
+  AssignmentTurnedIn as RecordIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
-import { productionApi } from '../services/api';
+import { productionApi, productApi, inventoryApi } from '../services/api';
 
 const PRODUCTION_STATUSES = ['ACTIVE', 'COMPLETED', 'CANCELLED'];
+const PRODUCTION_STAGES = ['RAW', 'DRYING', 'LOADING', 'FIRING', 'COOLING', 'UNLOADING', 'COMPLETED'];
 
 const getStatusColor = (status) => {
   switch (status) {
@@ -51,9 +55,16 @@ export const ProductionPage = () => {
   const { hasEntitlement } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
   const [production, setProduction] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
   const [editingBatch, setEditingBatch] = useState(null);
+
+  const [openOutputDialog, setOpenOutputDialog] = useState(false);
+  const [selectedBatch, setSelectedBatch] = useState(null);
+  const [outputLoading, setOutputLoading] = useState(false);
+
   const [searchText, setSearchText] = useState('');
   const [paginationModel, setPaginationModel] = useState({
     pageSize: 10,
@@ -75,9 +86,23 @@ export const ProductionPage = () => {
     }
   }, [paginationModel.page, paginationModel.pageSize, enqueueSnackbar]);
 
+  const loadDependencies = useCallback(async () => {
+    try {
+      const [prodRes, locRes] = await Promise.all([
+        productApi.getAll({ activeOnly: true }),
+        inventoryApi.getLocations()
+      ]);
+      setProducts(prodRes.data?.data?.content || prodRes.data?.data || []);
+      setLocations(locRes.data?.data?.content || locRes.data?.data || []);
+    } catch (error) {
+      console.error('Failed to load dependencies', error);
+    }
+  }, []);
+
   useEffect(() => {
     loadData();
-  }, [loadData]);
+    loadDependencies();
+  }, [loadData, loadDependencies]);
 
   const {
     control,
@@ -87,35 +112,60 @@ export const ProductionPage = () => {
   } = useForm({
     resolver: yupResolver(yup.object({
       batchNumber: yup.string().required('Batch number is required').max(50),
-      startDate: yup.date().required('Start date is required'),
+      productionDate: yup.date().required('Production date is required'),
       rawBrickQuantity: yup.number().min(0, 'Quantity must be positive').required('Raw brick quantity is required'),
       status: yup.string().oneOf(PRODUCTION_STATUSES).required('Status is required'),
+      currentStage: yup.string().oneOf(PRODUCTION_STAGES).required('Stage is required'),
     })),
     defaultValues: {
       batchNumber: '',
-      startDate: new Date().toISOString().split('T')[0],
+      productionDate: new Date().toISOString().split('T')[0],
       rawBrickQuantity: 0,
       status: 'ACTIVE',
+      currentStage: 'RAW',
     },
     mode: 'onChange',
+  });
+
+  const {
+    control: outputControl,
+    handleSubmit: handleOutputSubmit,
+    reset: resetOutput,
+    formState: { errors: outputErrors },
+  } = useForm({
+    resolver: yupResolver(yup.object({
+      productId: yup.number().required('Product is required'),
+      quantityBricks: yup.number().positive('Quantity must be positive').required('Quantity is required'),
+      locationId: yup.number().required('Location is required'),
+      sortingDate: yup.date().required('Sorting date is required'),
+      remarks: yup.string().nullable(),
+    })),
+    defaultValues: {
+      productId: '',
+      quantityBricks: 0,
+      locationId: '',
+      sortingDate: new Date().toISOString().split('T')[0],
+      remarks: '',
+    }
   });
 
   const onSubmit = async (data) => {
     try {
       setLoading(true);
-      // Backend CreateProductionBatchRequest: { batchNumber, startDate, rawBrickQuantity, status }
-      // producedQuantity and productId are not in the create request - backend auto-assigns
       const payload = {
         batchNumber: data.batchNumber,
-        startDate: data.startDate,
+        productionDate: data.productionDate,
         rawBrickQuantity: data.rawBrickQuantity,
         status: data.status,
+        currentStage: data.currentStage,
       };
       if (editingBatch?.id) {
-        await productionApi.update(editingBatch.id, payload);
+        // Backend handles specific fields in update, but for now we'll use status and stage patches if available
+        await productionApi.updateStatus(editingBatch.id, data.status);
+        await productionApi.updateStage(editingBatch.id, data.currentStage);
         enqueueSnackbar('Production batch updated successfully', { variant: 'success' });
       } else {
-        await productionApi.create(payload);
+        await productionApi.createBatch(payload);
         enqueueSnackbar('Production batch created successfully', { variant: 'success' });
       }
       setOpenDialog(false);
@@ -132,19 +182,63 @@ export const ProductionPage = () => {
     }
   };
 
+  const onOutputSubmit = async (data) => {
+    try {
+      setOutputLoading(true);
+      if (selectedBatch.currentStage !== 'COMPLETED') {
+        // First move to completed, then record output
+        await productionApi.completeBatchAndMoveToInventory(selectedBatch.id, data);
+        enqueueSnackbar('Batch completed and output moved to inventory', { variant: 'success' });
+      } else {
+        await productionApi.recordOutputWithLocation(selectedBatch.id, data);
+        enqueueSnackbar('Production output recorded successfully', { variant: 'success' });
+      }
+      setOpenOutputDialog(false);
+      resetOutput();
+      setSelectedBatch(null);
+      loadData();
+    } catch (error) {
+      enqueueSnackbar(
+        error.response?.data?.message || 'Failed to record output',
+        { variant: 'error' }
+      );
+    } finally {
+      setOutputLoading(false);
+    }
+  };
+
   const handleOpenDialog = (batch = null) => {
     if (batch) {
       setEditingBatch(batch);
       reset({
         batchNumber: batch.batchNumber || '',
-        startDate: batch.startDate,
+        productionDate: batch.productionDate,
         rawBrickQuantity: batch.rawBrickQuantity || 0,
         status: batch.status || 'ACTIVE',
+        currentStage: batch.currentStage || 'RAW',
       });
     } else {
-      reset();
+      reset({
+        batchNumber: `BATCH-${new Date().getTime().toString().slice(-6)}`,
+        productionDate: new Date().toISOString().split('T')[0],
+        rawBrickQuantity: 0,
+        status: 'ACTIVE',
+        currentStage: 'RAW',
+      });
     }
     setOpenDialog(true);
+  };
+
+  const handleOpenOutputDialog = (batch) => {
+    setSelectedBatch(batch);
+    resetOutput({
+      productId: '',
+      quantityBricks: batch.rawBrickQuantity || 0,
+      locationId: locations[0]?.id || '',
+      sortingDate: new Date().toISOString().split('T')[0],
+      remarks: `Output from batch ${batch.batchNumber}`,
+    });
+    setOpenOutputDialog(true);
   };
 
   const handleCloseDialog = () => {
@@ -163,11 +257,12 @@ export const ProductionPage = () => {
 
   const confirmDelete = async () => {
     try {
-      await productionApi.delete(deletingId);
-      enqueueSnackbar('Production batch deleted successfully', { variant: 'success' });
-      setProduction(production.filter((p) => String(p.id) !== String(deletingId)));
+      // productionApi doesn't have delete in api.js currently, assuming it might exist or status update to CANCELLED
+      await productionApi.updateStatus(deletingId, 'CANCELLED');
+      enqueueSnackbar('Production batch cancelled successfully', { variant: 'success' });
+      loadData();
     } catch (error) {
-      enqueueSnackbar(error.response?.data?.message || 'Failed to delete production batch', { variant: 'error' });
+      enqueueSnackbar(error.response?.data?.message || 'Failed to cancel production batch', { variant: 'error' });
     } finally {
       setDeleteDialogOpen(false);
       setDeletingId(null);
@@ -186,36 +281,34 @@ export const ProductionPage = () => {
   const inProgressCount = production.filter((p) => p.status === 'ACTIVE').length;
 
   const columns = [
-    { field: 'batchNumber', headerName: 'Batch #', width: 130, getRowId: (row) => String(row.id) },
-    { field: 'productName', headerName: 'Product', width: 150, getRowId: (row) => String(row.id) },
-    { field: 'startDate', headerName: 'Start Date', width: 120, getRowId: (row) => String(row.id) },
+    { field: 'batchNumber', headerName: 'Batch #', width: 130 },
+    { field: 'productionDate', headerName: 'Date', width: 120 },
+    { field: 'currentStage', headerName: 'Stage', width: 120, renderCell: (params) => (
+      <Chip label={params.value} size="small" variant="outlined" color="secondary" />
+    )},
     {
       field: 'rawBrickQuantity',
-      headerName: 'Planned Bricks',
-      width: 130,
-      getRowId: (row) => String(row.id),
+      headerName: 'Planned',
+      width: 110,
       renderCell: (params) => params.value?.toLocaleString(),
     },
     {
       field: 'producedQuantity',
       headerName: 'Produced',
-      width: 120,
-      getRowId: (row) => String(row.id),
-      renderCell: (params) => params.value?.toLocaleString(),
+      width: 110,
+      renderCell: (params) => params.value?.toLocaleString() || 0,
     },
     {
       field: 'status',
       headerName: 'Status',
       width: 120,
-      getRowId: (row) => String(row.id),
       renderCell: (params) => {
-        const s = params.value || params.row.status || 'ACTIVE';
-        return /*#__PURE__*/ (
+        const s = params.value || 'ACTIVE';
+        return (
           <Chip
             label={s}
             color={getStatusColor(s)}
             size="small"
-            variant="outlined"
           />
         );
       },
@@ -223,13 +316,39 @@ export const ProductionPage = () => {
     {
       field: 'actions',
       headerName: 'Actions',
-      width: 150,
+      width: 200,
       sortable: false,
       renderCell: (params) => {
         const row = params.row;
-        const hasDelete = hasEntitlement('PRODUCTION_DELETE');
+        const isCompleted = row.status === 'COMPLETED';
+        const isCancelled = row.status === 'CANCELLED';
+
         return (
           <Box sx={{ display: 'flex', gap: 1 }}>
+            {!isCompleted && !isCancelled && (
+              <Tooltip title="Complete & Move to Inventory">
+                <IconButton
+                  size="small"
+                  color="success"
+                  onClick={() => handleOpenOutputDialog(row)}
+                  disabled={!hasEntitlement('PRODUCTION_UPDATE')}
+                >
+                  <CompleteIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+            {isCompleted && (
+              <Tooltip title="Record Additional Output">
+                <IconButton
+                  size="small"
+                  color="primary"
+                  onClick={() => handleOpenOutputDialog(row)}
+                  disabled={!hasEntitlement('PRODUCTION_UPDATE')}
+                >
+                  <RecordIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
             <Tooltip title="Edit">
               <IconButton
                 size="small"
@@ -239,18 +358,17 @@ export const ProductionPage = () => {
                 <EditIcon fontSize="small" />
               </IconButton>
             </Tooltip>
-            {hasDelete && (
-              <>
-                <Tooltip title="Delete">
-                  <IconButton
-                    size="small"
-                    onClick={() => handleDelete(row.id)}
-                    disabled={!hasEntitlement('PRODUCTION_DELETE')}
-                  >
-                    <DeleteIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              </>
+            {!isCancelled && (
+              <Tooltip title="Cancel">
+                <IconButton
+                  size="small"
+                  color="error"
+                  onClick={() => handleDelete(row.id)}
+                  disabled={!hasEntitlement('PRODUCTION_DELETE')}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
             )}
           </Box>
         );
@@ -311,18 +429,12 @@ export const ProductionPage = () => {
           <Card sx={{ border: `2px solid ${theme.palette.primary.main}` }}>
             <CardContent>
               <Typography color="textSecondary" gutterBottom>
-                Production Efficiency
+                Yield %
               </Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.primary.main }}>
                   {efficiency}%
                 </Typography>
-                <Chip
-                  label="▲"
-                  color="success"
-                  size="small"
-                  variant="outlined"
-                />
               </Box>
             </CardContent>
           </Card>
@@ -345,7 +457,7 @@ export const ProductionPage = () => {
       <Paper sx={{ mb: 3, p: 2, borderRadius: 2 }}>
         <TextField
           fullWidth
-          placeholder="Search batches by code or product name..."
+          placeholder="Search batches by code..."
           value={searchText}
           onChange={(e) => {
             setSearchText(e.target.value);
@@ -371,6 +483,7 @@ export const ProductionPage = () => {
           loading={loading}
           disableColumnMenu
           density={isMobile ? 'compact' : 'standard'}
+          getRowId={(row) => row.id}
           sx={{
             '& .MuiDataGrid-root': {
               border: 'none',
@@ -382,116 +495,241 @@ export const ProductionPage = () => {
         />
       </Paper>
 
-      {/* Dialog */}
+      {/* Create/Edit Dialog */}
       <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth fullScreen={isMobile}>
         <DialogTitle>{editingBatch ? 'Edit Production Batch' : 'Create New Production Batch'}</DialogTitle>
-        <form onSubmit={handleSubmit(onSubmit)} sx={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
-        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-          <Controller
-            name="batchNumber"
-            control={control}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Batch Number"
-                error={!!errors.batchNumber}
-                helperText={errors.batchNumber?.message}
-                fullWidth
-              />
-            )}
-          />
+        <form onSubmit={handleSubmit(onSubmit)}>
+          <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
+            <Controller
+              name="batchNumber"
+              control={control}
+              render={({ field }) => (
+                <TextField
+                  {...field}
+                  label="Batch Number"
+                  error={!!errors.batchNumber}
+                  helperText={errors.batchNumber?.message}
+                  fullWidth
+                  disabled={!!editingBatch}
+                />
+              )}
+            />
 
-          <Controller
-            name="startDate"
-            control={control}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Start Date"
-                type="date"
-                fullWidth
-                InputLabelProps={{ shrink: true }}
-                error={!!errors.startDate}
-                helperText={errors.startDate?.message}
-              />
-            )}
-          />
+            <Controller
+              name="productionDate"
+              control={control}
+              render={({ field }) => (
+                <TextField
+                  {...field}
+                  label="Production Date"
+                  type="date"
+                  fullWidth
+                  InputLabelProps={{ shrink: true }}
+                  error={!!errors.productionDate}
+                  helperText={errors.productionDate?.message}
+                />
+              )}
+            />
 
-          <Grid container spacing={2}>
-            <Grid item xs={12} sm={6}>
-              <Controller
-                name="rawBrickQuantity"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    label="Raw Brick Quantity"
-                    type="number"
-                    min={0}
-                    fullWidth
-                    error={!!errors.rawBrickQuantity}
-                    helperText={errors.rawBrickQuantity?.message}
-                  />
-                )}
-              />
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <Controller
+                  name="rawBrickQuantity"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      label="Planned Quantity"
+                      type="number"
+                      fullWidth
+                      error={!!errors.rawBrickQuantity}
+                      helperText={errors.rawBrickQuantity?.message}
+                    />
+                  )}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Controller
+                  name="status"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      select
+                      fullWidth
+                      label="Status"
+                      {...field}
+                      error={!!errors.status}
+                      helperText={errors.status?.message}
+                    >
+                      {PRODUCTION_STATUSES.map((status) => (
+                        <MenuItem key={status} value={status}>
+                          {status}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  )}
+                />
+              </Grid>
+              <Grid item xs={12}>
+                <Controller
+                  name="currentStage"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      select
+                      fullWidth
+                      label="Current Stage"
+                      {...field}
+                      error={!!errors.currentStage}
+                      helperText={errors.currentStage?.message}
+                    >
+                      {PRODUCTION_STAGES.map((stage) => (
+                        <MenuItem key={stage} value={stage}>
+                          {stage}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  )}
+                />
+              </Grid>
             </Grid>
-            <Grid item xs={12} sm={6}>
-              <Controller
-                name="status"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    select
-                    fullWidth
-                    label="Status"
-                    value={field.value || ''}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    error={!!errors.status}
-                    helperText={errors.status?.message}
-                  >
-                    {PRODUCTION_STATUSES.map((status) => (
-                      <MenuItem key={status} value={status}>
-                        {status}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                )}
-              />
-            </Grid>
-          </Grid>
+          </DialogContent>
+          <DialogActions sx={{ p: 2 }}>
+            <Button onClick={handleCloseDialog}>Cancel</Button>
+            <Button
+              variant="contained"
+              type="submit"
+              disabled={loading}
+            >
+              {loading ? <CircularProgress size={24} /> : (editingBatch ? 'Update' : 'Create')}
+            </Button>
+          </DialogActions>
+        </form>
+      </Dialog>
 
-          {/* producedQuantity and productId omitted from create form - backend auto-assigns */}
-          <Grid item xs={12}>
-            <Typography variant="body2" sx={{ py: 2, color: theme.palette.text.secondary, fontStyle: 'italic' }}>
-              Produced quantity and product assignment are handled by backend after batch creation. To edit these, use the batch edit function.
+      {/* Record Output Dialog */}
+      <Dialog open={openOutputDialog} onClose={() => setOpenOutputDialog(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          {selectedBatch?.currentStage === 'COMPLETED' ? 'Record Output' : 'Complete Batch & Move to Inventory'}
+        </DialogTitle>
+        <form onSubmit={handleOutputSubmit(onOutputSubmit)}>
+          <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+              Batch: <strong>{selectedBatch?.batchNumber}</strong> | Planned: <strong>{selectedBatch?.rawBrickQuantity}</strong>
             </Typography>
-          </Grid>
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={handleCloseDialog}>Cancel</Button>
-          <Button
-            variant="contained"
-            type="submit"
-            disabled={loading}
-          >
-            {editingBatch ? 'Update' : 'Create'}
-          </Button>
-        </DialogActions>
+
+            <Controller
+              name="productId"
+              control={outputControl}
+              render={({ field }) => (
+                <TextField
+                  select
+                  fullWidth
+                  label="Product"
+                  {...field}
+                  error={!!outputErrors.productId}
+                  helperText={outputErrors.productId?.message}
+                >
+                  {products.map((product) => (
+                    <MenuItem key={product.id} value={product.id}>
+                      {product.name} ({product.productCode})
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
+
+            <Controller
+              name="quantityBricks"
+              control={outputControl}
+              render={({ field }) => (
+                <TextField
+                  {...field}
+                  label="Produced Quantity (Bricks)"
+                  type="number"
+                  fullWidth
+                  error={!!outputErrors.quantityBricks}
+                  helperText={outputErrors.quantityBricks?.message}
+                />
+              )}
+            />
+
+            <Controller
+              name="locationId"
+              control={outputControl}
+              render={({ field }) => (
+                <TextField
+                  select
+                  fullWidth
+                  label="Inventory Location"
+                  {...field}
+                  error={!!outputErrors.locationId}
+                  helperText={outputErrors.locationId?.message}
+                >
+                  {locations.map((loc) => (
+                    <MenuItem key={loc.id} value={loc.id}>
+                      {loc.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
+
+            <Controller
+              name="sortingDate"
+              control={outputControl}
+              render={({ field }) => (
+                <TextField
+                  {...field}
+                  label="Sorting/Entry Date"
+                  type="date"
+                  fullWidth
+                  InputLabelProps={{ shrink: true }}
+                  error={!!outputErrors.sortingDate}
+                  helperText={outputErrors.sortingDate?.message}
+                />
+              )}
+            />
+
+            <Controller
+              name="remarks"
+              control={outputControl}
+              render={({ field }) => (
+                <TextField
+                  {...field}
+                  label="Remarks"
+                  multiline
+                  rows={2}
+                  fullWidth
+                />
+              )}
+            />
+          </DialogContent>
+          <DialogActions sx={{ p: 2 }}>
+            <Button onClick={() => setOpenOutputDialog(false)} disabled={outputLoading}>Cancel</Button>
+            <Button
+              variant="contained"
+              type="submit"
+              color="success"
+              disabled={outputLoading}
+            >
+              {outputLoading ? <CircularProgress size={24} /> : 'Complete & Record'}
+            </Button>
+          </DialogActions>
         </form>
       </Dialog>
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={deleteDialogOpen} onClose={cancelDelete} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Delete Production Batch</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 700 }}>Cancel Production Batch</DialogTitle>
         <DialogContent>
           <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.7 }}>
-            Are you sure you want to delete this production batch? This action cannot be undone.
+            Are you sure you want to cancel this production batch?
           </Typography>
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
-          <Button onClick={cancelDelete} color="inherit">Cancel</Button>
-          <Button onClick={confirmDelete} color="error" variant="contained">Delete</Button>
+          <Button onClick={cancelDelete} color="inherit">No</Button>
+          <Button onClick={confirmDelete} color="error" variant="contained">Yes, Cancel</Button>
         </DialogActions>
       </Dialog>
     </Container>
