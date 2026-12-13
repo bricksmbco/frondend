@@ -37,14 +37,14 @@ import { customerApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 
 const customerSchema = yup.object({
-  customerCode: yup.string().max(50),
+  customerCode: yup.string().max(50).transform((val) => (val === '' ? undefined : val)).notRequired(),
   name: yup.string().required('Name is required').max(200),
   mobile: yup.string().required('Mobile is required').matches(/^[0-9]{10}$/, 'Mobile number must be 10 digits'),
   alternateMobile: yup.string().transform((val) => (val === '' ? undefined : val)).matches(/^[0-9]{10}$/, 'Alternate mobile number must be 10 digits').notRequired(),
-  address: yup.string(),
-  village: yup.string().max(100),
-  district: yup.string().max(100),
-  state: yup.string().max(100),
+  address: yup.string().transform((val) => (val === '' ? undefined : val)).notRequired(),
+  village: yup.string().max(100).transform((val) => (val === '' ? undefined : val)).notRequired(),
+  district: yup.string().max(100).transform((val) => (val === '' ? undefined : val)).notRequired(),
+  state: yup.string().max(100).transform((val) => (val === '' ? undefined : val)).notRequired(),
   gstin: yup.string().transform((val) => (val === '' ? undefined : val)).matches(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, 'Invalid GSTIN format').notRequired(),
   creditLimit: yup.number().transform((val) => (isNaN(val) ? 0 : val)).min(0),
   openingBalance: yup.number().transform((val) => (isNaN(val) ? 0 : val)).min(0),
@@ -116,11 +116,22 @@ export const CustomersPage = () => {
   const onSubmit = async (data) => {
     try {
       setLoading(true);
+      // Normalize empty strings to undefined for optional fields
+      const normalizedData = {
+        ...data,
+        customerCode: data.customerCode || undefined,
+        alternateMobile: data.alternateMobile || undefined,
+        address: data.address || undefined,
+        village: data.village || undefined,
+        district: data.district || undefined,
+        state: data.state || undefined,
+        gstin: data.gstin || undefined,
+      };
       if (editingId) {
-        await customerApi.update(editingId, data);
+        await customerApi.update(editingId, normalizedData);
         enqueueSnackbar('Customer updated successfully', { variant: 'success' });
       } else {
-        await customerApi.create(data);
+        await customerApi.create(normalizedData);
         enqueueSnackbar('Customer created successfully', { variant: 'success' });
       }
       setOpenDialog(false);
@@ -128,9 +139,9 @@ export const CustomersPage = () => {
       setEditingId(null);
       // Refresh customers after create/update
       const response = await customerApi.getAll(paginationModel.page, paginationModel.pageSize, searchText, true);
-      const data = response.data?.data || {};
-      setCustomers(data.content || []);
-      setTotalRows(data.totalElements || 0);
+      const resData = response.data?.data || {};
+      setCustomers(resData.content || []);
+      setTotalRows(resData.totalElements || 0);
     } catch (error) {
       enqueueSnackbar(error.response?.data?.message || 'Failed to save customer', { variant: 'error' });
     } finally {
