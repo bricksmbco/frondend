@@ -20,6 +20,7 @@ import {
   Chip,
   Alert,
   MenuItem,
+  Select,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import {
@@ -35,7 +36,7 @@ import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
-import { inventoryApi } from '../services/api';
+import { inventoryApi, productApi } from '../services/api';
 
 const getStockStatus = (quantity, reorderLevel) => {
   if (quantity <= reorderLevel) return { label: 'Low Stock', color: 'error' };
@@ -51,6 +52,7 @@ export const InventoryPage = () => {
   const [inventory, setInventory] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [locations, setLocations] = useState([]);
+  const [products, setProducts] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [searchText, setSearchText] = useState('');
@@ -61,7 +63,21 @@ export const InventoryPage = () => {
   const [totalRows, setTotalRows] = useState(0);
   const [loading, setLoading] = useState(false);
 
-  // Load inventory, transactions, and locations from API
+  // Load products and locations for the Add Stock dialog
+  const loadDependencies = useCallback(async () => {
+    try {
+      const [prodRes, locRes] = await Promise.all([
+        productApi.getAll({ activeOnly: true }),
+        inventoryApi.getLocations()
+      ]);
+      setProducts(prodRes.data?.data?.content || prodRes.data?.data || []);
+      setLocations(locRes.data?.data?.content || locRes.data?.data || []);
+    } catch (error) {
+      console.error('Failed to load dependencies', error);
+    }
+  }, []);
+
+  // Load inventory, transactions
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
@@ -79,17 +95,12 @@ export const InventoryPage = () => {
     } catch (error) {
       enqueueSnackbar('Failed to load transactions', { variant: 'error' });
     }
-    try {
-      const lRes = await inventoryApi.getLocations();
-      setLocations(lRes.data?.data?.content || []);
-    } catch (error) {
-      enqueueSnackbar('Failed to load locations', { variant: 'error' });
-    }
   }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+    loadDependencies();
+  }, [loadData, loadDependencies]);
 
   const {
     control,
@@ -98,9 +109,9 @@ export const InventoryPage = () => {
     handleSubmit,
   } = useForm({
     resolver: yupResolver(yup.object({
-      productId: yup.number().min(1, 'Product ID must be positive').required('Product ID is required'),
-      quantity: yup.number().min(0, 'Quantity must be positive').required('Quantity is required'),
-      locationId: yup.number().min(1, 'Location ID must be positive').notRequired(),
+      productId: yup.number().min(1, 'Product ID must be positive').required('Product is required'),
+      quantity: yup.number().min(1, 'Quantity must be positive').required('Quantity is required'),
+      locationId: yup.number().min(1, 'Location ID must be positive').required('Location is required'),
     })),
     defaultValues: {
       productId: null,
@@ -114,13 +125,8 @@ export const InventoryPage = () => {
     try {
       setLoading(true);
       const productId = Number(data.productId);
-      const locationId = data.locationId !== null && data.locationId !== undefined ? Number(data.locationId) : null;
+      const locationId = Number(data.locationId);
       const quantity = Number(data.quantity);
-
-      if (!locationId) {
-        enqueueSnackbar('Location is required to add stock', { variant: 'warning' });
-        return;
-      }
 
       if (editingId) {
         // For editing, we might want to use adjustStock or update
@@ -456,12 +462,18 @@ export const InventoryPage = () => {
                   render={({ field }) => (
                     <TextField
                       {...field}
-                      label="Product ID"
-                      type="number"
+                      select
+                      label="Product"
                       fullWidth
                       error={!!errors.productId}
                       helperText={errors.productId?.message}
-                    />
+                    >
+                      {products.map((product) => (
+                        <MenuItem key={product.id} value={product.id}>
+                          {product.name} ({product.productCode})
+                        </MenuItem>
+                      ))}
+                    </TextField>
                   )}
                 />
                 <Controller
@@ -470,11 +482,10 @@ export const InventoryPage = () => {
                   render={({ field }) => (
                     <TextField
                       {...field}
-                      label="Quantity Delta"
+                      label="Quantity (Bricks)"
                       type="number"
                       fullWidth
-                      min={-10000}
-                      max={10000}
+                      min={0}
                       error={!!errors.quantity}
                       helperText={errors.quantity?.message}
                     />
@@ -493,7 +504,7 @@ export const InventoryPage = () => {
                       error={!!errors.locationId}
                       helperText={errors.locationId?.message}
                     >
-                      <MenuItem value="">No location</MenuItem>
+                      <MenuItem value="">Select location</MenuItem>
                       {locations.map((loc) => (
                         <MenuItem key={loc.id} value={loc.id}>
                           {loc.name || loc.locationName || `Location ${loc.id}`}
