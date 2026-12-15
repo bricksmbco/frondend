@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   Button,
@@ -24,6 +24,7 @@ import {
 import {
   Add as AddIcon,
   LocalShipping as ShippingIcon,
+  Refresh as RefreshIcon,
   Visibility as ViewIcon,
   Delete as DeleteIcon,
 } from '@mui/icons-material';
@@ -33,7 +34,9 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
 import { DataGrid } from '@mui/x-data-grid';
-import { dispatchApi, orderApi, inventoryApi, productApi } from '../services/api';
+import { LocalizationProvider, DatePicker } from '@mui/x-date-pickers';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { dispatchApi, orderApi, inventoryApi, productApi, vehicleApi } from '../services/api';
 
 // Backend DispatchStatus values (see Dispatch.DispatchStatus)
 const DISPATCH_STATUSES = ['PLANNED', 'LOADING', 'DISPATCHED', 'DELIVERED', 'CANCELLED'];
@@ -74,6 +77,7 @@ export const DispatchPage = () => {
   const [orders, setOrders] = useState([]);
   const [locations, setLocations] = useState([]);
   const [products, setProducts] = useState([]);
+  const [vehicles, setVehicles] = useState([]);
   const [stock, setStock] = useState([]);
   const [loading, setLoading] = useState(false);
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 });
@@ -85,36 +89,51 @@ export const DispatchPage = () => {
 
   const [deleteId, setDeleteId] = useState(null);
   const [statusTarget, setStatusTarget] = useState(null);
-
-  // map productId -> first stock location id (used to prefill items).
-  // InventoryStockResponse is flat: { productId, locationId, quantityBricks, ... }
-  const stockLocationByProduct = {};
-  stock.forEach((s) => {
-    if (s.productId && s.locationId && stockLocationByProduct[s.productId] === undefined) {
-      stockLocationByProduct[s.productId] = s.locationId;
-    }
+  const [statusVehicleId, setStatusVehicleId] = useState(null);
+  const [refreshingStock, setRefreshingStock] = useState(false);
+  const [selectedRows, setSelectedRows] = useState([]);
+  const [sortModel, setSortModel] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('dispatch-grid-sort') || '[]'); } catch { return []; }
+  });
+  const [columnVisibilityModel, setColumnVisibilityModel] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('dispatch-grid-cols') || '{}'); } catch { return {}; }
   });
 
   // Load dropdown data (customers, orders, locations, products, stock) - runs once on mount
-  useEffect(() => {
-    const loadDropdowns = async () => {
-      try {
-        const [ordRes, locRes, prodRes, stockRes] = await Promise.all([
-          orderApi.getAll(0, 200),
-          inventoryApi.getLocations(),
-          productApi.getAll({ activeOnly: true }),
-          inventoryApi.getStock(),
-        ]);
-        setLocations(locRes.data?.data?.content || []);
-        setProducts(Array.isArray(prodRes.data?.data) ? prodRes.data.data : []);
-        setStock(normalizeStock(stockRes.data?.data?.content || []));
-        const oContent = ordRes.data?.data?.content || [];
-        setOrders(oContent.filter((o) => DISPATCHABLE_ORDER_STATUSES.includes(o.status)));
-      } catch (error) {
-        enqueueSnackbar('Failed to load dropdown data', { variant: 'error' });
-      }
-    };
-    loadDropdowns();
+  const loadDropdowns = useCallback(async () => {
+    try {
+      const [ordRes, locRes, prodRes, stockRes, vehRes] = await Promise.all([
+        orderApi.getAll(0, 200),
+        inventoryApi.getLocations(),
+        productApi.getAll({ activeOnly: true }),
+        inventoryApi.getStock(),
+        vehicleApi.getAll(0, 200),
+      ]);
+      setLocations(locRes.data?.data?.content || []);
+      setProducts(Array.isArray(prodRes.data?.data) ? prodRes.data.data : []);
+      setVehicles(vehRes.data?.data?.content || []);
+      setStock(normalizeStock(stockRes.data?.data?.content || []));
+      const oContent = ordRes.data?.data?.content || [];
+      setOrders(oContent.filter((o) => DISPATCHABLE_ORDER_STATUSES.includes(o.status)));
+    } catch (error) {
+      enqueueSnackbar('Failed to load dropdown data', { variant: 'error' });
+    }
+  }, [enqueueSnackbar]);
+
+  useEffect(() => { loadDropdowns(); }, [loadDropdowns]);
+
+  // Manual stock refresh so availability is never stale after other users dispatch
+  const refreshStock = useCallback(async (silent = false) => {
+    setRefreshingStock(true);
+    try {
+      const stockRes = await inventoryApi.getStock();
+      setStock(normalizeStock(stockRes.data?.data?.content || []));
+      if (!silent) enqueueSnackbar('Stock refreshed', { variant: 'success' });
+    } catch (error) {
+      if (!silent) enqueueSnackbar('Failed to refresh stock', { variant: 'error' });
+    } finally {
+      setRefreshingStock(false);
+    }
   }, [enqueueSnackbar]);
 
   const load = useCallback(async () => {
@@ -135,6 +154,7 @@ export const DispatchPage = () => {
   const formSchema = yup.object({
     orderId: yup.string().required('Order is required'),
     dispatchDate: yup.string().required('Dispatch date is required'),
+    vehicleId: yup.string(),
     driverName: yup.string().max(100),
     loadingLocation: yup.string().max(100),
     destination: yup.string().max(150),
@@ -146,6 +166,7 @@ export const DispatchPage = () => {
     defaultValues: {
       orderId: '',
       dispatchDate: new Date().toISOString().split('T')[0],
+      vehicleId: '',
       driverName: '',
       loadingLocation: '',
       destination: '',
@@ -156,21 +177,27 @@ export const DispatchPage = () => {
   // Items are managed in local state (not part of yup schema). Prefilled when order changes.
   const [items, setItems] = useState([]);
 
+  // Map productId -> first stock location id (used to prefill items), derived from live stock.
+  const stockLocationByProduct = useMemo(() => {
+    const map = {};
+    stock.forEach((s) => {
+      if (s.productId && s.locationId && map[s.productId] === undefined) {
+        map[s.productId] = s.locationId;
+      }
+    });
+    return map;
+  }, [stock]);
+
   // Watch orderId to auto-fill items when order changes
   const watchedOrderId = watch('orderId');
-  const selectedOrder = orders.find((o) => String(o.id) === watchedOrderId);
+  const selectedOrder = watchedOrderId
+    ? orders.find((o) => String(o.id) === String(watchedOrderId))
+    : undefined;
 
   useEffect(() => {
     if (watchedOrderId) {
       const ord = orders.find((o) => String(o.id) === String(watchedOrderId));
       if (ord?.items?.length) {
-        // Build stock location map
-        const stockLocationByProduct = {};
-        stock.forEach((s) => {
-          if (s.productId && s.locationId && stockLocationByProduct[s.productId] === undefined) {
-            stockLocationByProduct[s.productId] = s.locationId;
-          }
-        });
         setItems(
           ord.items.map((it) => ({
             productId: it.product?.id,
@@ -185,7 +212,7 @@ export const DispatchPage = () => {
     } else {
       setItems([]);
     }
-  }, [watchedOrderId, orders, stock, locations]);
+  }, [watchedOrderId, orders, stockLocationByProduct, locations]);
 
   const addItemRow = () => {
     setItems((prev) => [
@@ -223,6 +250,7 @@ export const DispatchPage = () => {
     const payload = {
       orderId: Number(data.orderId),
       dispatchDate: data.dispatchDate,
+      vehicleId: data.vehicleId ? Number(data.vehicleId) : undefined,
       driverName: data.driverName || undefined,
       loadingLocation: data.loadingLocation || undefined,
       destination: data.destination || undefined,
@@ -249,12 +277,13 @@ export const DispatchPage = () => {
     }
   };
 
-  // Update status via dropdown
-  const handleUpdateStatus = async (dispatch, newStatus) => {
+  // Update status via dropdown (optionally assign a vehicle)
+  const handleUpdateStatus = async (dispatch, newStatus, vehicleId) => {
     try {
-      await dispatchApi.updateStatus(dispatch.id, newStatus);
-      enqueueSnackbar(`Status updated to ${newStatus}`, { variant: 'success' });
+      await dispatchApi.updateStatus(dispatch.id, newStatus, vehicleId);
+      enqueueSnackbar(`Status updated to ${getStatusLabel(newStatus)}`, { variant: 'success' });
       setStatusTarget(null);
+      setStatusVehicleId(null);
       load();
     } catch (error) {
       enqueueSnackbar(error.response?.data?.message || 'Failed to update status', { variant: 'error' });
@@ -282,6 +311,10 @@ export const DispatchPage = () => {
   const pendingCount = dispatches.filter((d) => d.status === 'PLANNED' || d.status === 'LOADING').length;
   const totalBricksDelivered = dispatches
     .filter((d) => d.status === 'DELIVERED')
+    .reduce((sum, d) => sum + Number(d.totalBricks || 0), 0);
+  // Reserved = bricks locked in PLANNED + LOADING dispatches (soft-reserved, not yet deducted)
+  const totalBricksReserved = dispatches
+    .filter((d) => d.status === 'PLANNED' || d.status === 'LOADING')
     .reduce((sum, d) => sum + Number(d.totalBricks || 0), 0);
 
   const columns = [
@@ -377,7 +410,7 @@ export const DispatchPage = () => {
 
       {/* KPI Cards */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
-        <Grid item xs={6} sm={3}>
+        <Grid item xs={6} md={4}>
           <Card sx={{ border: `2px solid ${theme.palette.success.main}` }}>
             <CardContent>
               <Typography color="textSecondary" gutterBottom>Delivered</Typography>
@@ -385,7 +418,7 @@ export const DispatchPage = () => {
             </CardContent>
           </Card>
         </Grid>
-        <Grid item xs={6} sm={3}>
+        <Grid item xs={6} md={4}>
           <Card sx={{ border: `2px solid ${theme.palette.info.main}` }}>
             <CardContent>
               <Typography color="textSecondary" gutterBottom>Dispatched</Typography>
@@ -393,7 +426,7 @@ export const DispatchPage = () => {
             </CardContent>
           </Card>
         </Grid>
-        <Grid item xs={6} sm={3}>
+        <Grid item xs={6} md={4}>
           <Card sx={{ border: `2px solid ${theme.palette.warning.main}` }}>
             <CardContent>
               <Typography color="textSecondary" gutterBottom>Planned / Loading</Typography>
@@ -401,7 +434,18 @@ export const DispatchPage = () => {
             </CardContent>
           </Card>
         </Grid>
-        <Grid item xs={6} sm={3}>
+        <Grid item xs={6} md={4}>
+          <Card sx={{ border: `2px solid ${theme.palette.secondary.main}` }}>
+            <CardContent>
+              <Typography color="textSecondary" gutterBottom>Bricks Reserved</Typography>
+              <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.secondary.main }}>
+                {totalBricksReserved.toLocaleString('en-IN')}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">Locked in PLANNED + LOADING dispatches</Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+        <Grid item xs={6} md={4}>
           <Card>
             <CardContent>
               <Typography color="textSecondary" gutterBottom>Total Bricks Delivered</Typography>
@@ -484,6 +528,28 @@ export const DispatchPage = () => {
                       error={!!field.error}
                       helperText={field.error?.message}
                     />
+                  )}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Controller
+                  name="vehicleId"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      {...field}
+                      select
+                      label="Vehicle (optional)"
+                      fullWidth
+                      value={field.value ?? ''}
+                    >
+                      <MenuItem value="">None</MenuItem>
+                      {vehicles.map((v) => (
+                        <MenuItem key={v.id} value={String(v.id)}>
+                          {v.vehicleNumber} — {v.vehicleType}
+                        </MenuItem>
+                      ))}
+                    </TextField>
                   )}
                 />
               </Grid>
@@ -631,17 +697,43 @@ export const DispatchPage = () => {
       </Dialog>
 
       {/* Status Update Dialog */}
-      <Dialog open={!!statusTarget} onClose={() => setStatusTarget(null)} maxWidth="xs">
+      <Dialog open={!!statusTarget} onClose={() => { setStatusTarget(null); setStatusVehicleId(null); }} maxWidth="xs">
         <DialogTitle>Update Status</DialogTitle>
         <DialogContent>
           <Typography variant="body2" sx={{ mb: 2 }}>
             Move dispatch {statusTarget?.dispatchNumber} to a new status:
           </Typography>
-          {DISPATCH_STATUSES.filter((s) => s !== statusTarget?.status).map((s) => (
-            <Button key={s} fullWidth sx={{ mb: 1 }} variant="outlined" onClick={() => handleUpdateStatus(statusTarget, s)}>
-              {getStatusLabel(s)}
-            </Button>
-          ))}
+          {DISPATCH_STATUSES.filter((s) => s !== statusTarget?.status).map((s) => {
+            const showVehicle = s === 'LOADING';
+            return (
+              <Box key={s} sx={{ mb: 1 }}>
+                {showVehicle && (
+                  <TextField
+                    select
+                    label="Assign Vehicle"
+                    fullWidth
+                    value={statusVehicleId ?? ''}
+                    onChange={(e) => setStatusVehicleId(e.target.value)}
+                    sx={{ mb: 1 }}
+                  >
+                    <MenuItem value="">Select vehicle</MenuItem>
+                    {vehicles.map((v) => (
+                      <MenuItem key={v.id} value={v.id}>
+                        {v.vehicleNumber} — {v.vehicleType}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+                <Button
+                  fullWidth
+                  variant="outlined"
+                  onClick={() => handleUpdateStatus(statusTarget, s, statusVehicleId || undefined)}
+                >
+                  {getStatusLabel(s)}
+                </Button>
+              </Box>
+            );
+          })}
         </DialogContent>
       </Dialog>
 

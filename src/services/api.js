@@ -192,15 +192,27 @@ export const productionApi = {
   getOutputsByBatch: (batchId) => api.get(`/production/batches/${batchId}/outputs`),
 };
 
+// Vehicle APIs
+export const vehicleApi = {
+  getAll: (page = 0, size = 20) =>
+    api.get('/vehicles', { params: { page, size } }),
+  getById: (id) => api.get(`/vehicles/${id}`),
+};
+
 // Dispatch APIs
 export const dispatchApi = {
   create: (data) => api.post('/dispatches', data),
   getAll: (page = 0, size = 20) =>
     api.get('/dispatches', { params: { page, size } }),
   getById: (id) => api.get(`/dispatches/${id}`),
-  updateStatus: (id, status) =>
-    api.patch(`/dispatches/${id}/status`, { status }),
+  updateStatus: (id, status, vehicleId) =>
+    api.patch(`/dispatches/${id}/status`, { status, ...(vehicleId ? { vehicleId } : {}) }),
   delete: (id) => api.delete(`/dispatches/${id}`),
+  // Server-side KPI stats (authoritative; not limited to the current page)
+  countByStatus: (status) =>
+    api.get('/dispatches/stats/count-by-status', { params: { status } }),
+  totalDeliveredBricks: (startDate) =>
+    api.get('/dispatches/stats/delivered-bricks', { params: { startDate } }),
 };
 
 // Coal APIs
