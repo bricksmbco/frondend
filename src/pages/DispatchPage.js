@@ -36,7 +36,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { DataGrid } from '@mui/x-data-grid';
 import { LocalizationProvider, DatePicker } from '@mui/x-date-pickers';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { dispatchApi, orderApi, inventoryApi, productApi, vehicleApi } from '../services/api';
+import { dispatchApi, orderApi, inventoryApi, productApi, vehicleApi, driverApi } from '../services/api';
 
 // Backend DispatchStatus values (see Dispatch.DispatchStatus)
 const DISPATCH_STATUSES = ['PLANNED', 'LOADING', 'DISPATCHED', 'DELIVERED', 'CANCELLED'];
@@ -54,6 +54,13 @@ const getStatusColor = (status) => {
 
 const getStatusLabel = (status) =>
   ({ PLANNED: 'Planned', LOADING: 'Loading', DISPATCHED: 'Dispatched', DELIVERED: 'Delivered', CANCELLED: 'Cancelled' })[status] || status;
+
+// Check if a status transition is legal from the current status
+const canTransition = (from, to) => {
+  return from === 'PLANNED' ? ['LOADING', 'CANCELLED'].includes(to) :
+         from === 'LOADING' ? ['DISPATCHED', 'CANCELLED'].includes(to) :
+         from === 'DISPATCHED' ? to === 'DELIVERED' : false;
+};
 
 // Order statuses from which a dispatch can be raised.
 const DISPATCHABLE_ORDER_STATUSES = ['CREATED', 'CONFIRMED', 'PARTIALLY_PAID', 'PAID', 'DISPATCHED'];
@@ -78,6 +85,7 @@ export const DispatchPage = () => {
   const [locations, setLocations] = useState([]);
   const [products, setProducts] = useState([]);
   const [vehicles, setVehicles] = useState([]);
+  const [drivers, setDrivers] = useState([]);
   const [stock, setStock] = useState([]);
   const [loading, setLoading] = useState(false);
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 });
@@ -92,26 +100,22 @@ export const DispatchPage = () => {
   const [statusVehicleId, setStatusVehicleId] = useState(null);
   const [refreshingStock, setRefreshingStock] = useState(false);
   const [selectedRows, setSelectedRows] = useState([]);
-  const [sortModel, setSortModel] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('dispatch-grid-sort') || '[]'); } catch { return []; }
-  });
-  const [columnVisibilityModel, setColumnVisibilityModel] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('dispatch-grid-cols') || '{}'); } catch { return {}; }
-  });
 
   // Load dropdown data (customers, orders, locations, products, stock) - runs once on mount
   const loadDropdowns = useCallback(async () => {
     try {
-      const [ordRes, locRes, prodRes, stockRes, vehRes] = await Promise.all([
+      const [ordRes, locRes, prodRes, stockRes, vehRes, drvRes] = await Promise.all([
         orderApi.getAll(0, 200),
         inventoryApi.getLocations(),
         productApi.getAll({ activeOnly: true }),
         inventoryApi.getStock(),
         vehicleApi.getAll(0, 200),
+        driverApi.getAllActive(),
       ]);
       setLocations(locRes.data?.data?.content || []);
       setProducts(Array.isArray(prodRes.data?.data) ? prodRes.data.data : []);
       setVehicles(vehRes.data?.data?.content || []);
+      setDrivers(Array.isArray(drvRes.data?.data) ? drvRes.data.data : []);
       setStock(normalizeStock(stockRes.data?.data?.content || []));
       const oContent = ordRes.data?.data?.content || [];
       setOrders(oContent.filter((o) => DISPATCHABLE_ORDER_STATUSES.includes(o.status)));
@@ -155,7 +159,7 @@ export const DispatchPage = () => {
     orderId: yup.string().required('Order is required'),
     dispatchDate: yup.string().required('Dispatch date is required'),
     vehicleId: yup.string(),
-    driverName: yup.string().max(100),
+    driverId: yup.string().max(50),
     loadingLocation: yup.string().max(100),
     destination: yup.string().max(150),
     remarks: yup.string().max(500),
@@ -167,7 +171,7 @@ export const DispatchPage = () => {
       orderId: '',
       dispatchDate: new Date().toISOString().split('T')[0],
       vehicleId: '',
-      driverName: '',
+      driverId: '',
       loadingLocation: '',
       destination: '',
       remarks: '',
@@ -251,7 +255,7 @@ export const DispatchPage = () => {
       orderId: Number(data.orderId),
       dispatchDate: data.dispatchDate,
       vehicleId: data.vehicleId ? Number(data.vehicleId) : undefined,
-      driverName: data.driverName || undefined,
+      driverId: data.driverId ? Number(data.driverId) : undefined,
       loadingLocation: data.loadingLocation || undefined,
       destination: data.destination || undefined,
       remarks: data.remarks || undefined,
@@ -555,14 +559,23 @@ export const DispatchPage = () => {
               </Grid>
               <Grid item xs={12} sm={6}>
                 <Controller
-                  name="driverName"
+                  name="driverId"
                   control={control}
                   render={({ field }) => (
-                    <TextField
+                    <Select
                       {...field}
-                      label="Driver Name"
+                      label="Driver *"
                       fullWidth
-                    />
+                      value={field.value ?? ''}
+                      onChange={(e) => field.onChange(e.target.value)}
+                    >
+                      <MenuItem value="">Select driver</MenuItem>
+                      {drivers.map((d) => (
+                        <MenuItem key={d.id} value={String(d.id)}>
+                          {d.name} — {d.driverCode} ({d.vehicleSpecialization})
+                        </MenuItem>
+                      ))}
+                    </Select>
                   )}
                 />
               </Grid>
@@ -703,7 +716,7 @@ export const DispatchPage = () => {
           <Typography variant="body2" sx={{ mb: 2 }}>
             Move dispatch {statusTarget?.dispatchNumber} to a new status:
           </Typography>
-          {DISPATCH_STATUSES.filter((s) => s !== statusTarget?.status).map((s) => {
+          {statusTarget && DISPATCH_STATUSES.filter((s) => s !== statusTarget.status && canTransition(statusTarget.status, s)).map((s) => {
             const showVehicle = s === 'LOADING';
             return (
               <Box key={s} sx={{ mb: 1 }}>

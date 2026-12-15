@@ -199,6 +199,18 @@ export const vehicleApi = {
   getById: (id) => api.get(`/vehicles/${id}`),
 };
 
+// Driver APIs
+export const driverApi = {
+  getAll: (page = 0, size = 20, search = '') =>
+    api.get('/drivers', { params: { page, size, search } }),
+  listActive: () => api.get('/drivers/active'),
+  eligibleForVehicle: (id) => api.get(`/drivers/${id}/active`),
+  getById: (id) => api.get(`/drivers/${id}`),
+  create: (data) => api.post('/drivers', data),
+  update: (id, data) => api.put(`/drivers/${id}`, data),
+  delete: (id) => api.delete(`/drivers/${id}`),
+};
+
 // Dispatch APIs
 export const dispatchApi = {
   create: (data) => api.post('/dispatches', data),
