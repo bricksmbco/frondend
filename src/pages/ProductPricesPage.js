@@ -42,6 +42,7 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
 import { productApi } from '../services/api';
+import { getPriceStatus } from '../utils/priceStatus';
 
 const productSchema = yup.object({
   productCode: yup.string().required('Product code is required').max(50),
@@ -74,6 +75,8 @@ export const ProductPricesPage = () => {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [priceEditId, setPriceEditId] = useState(null);
   const [priceLoading, setPriceLoading] = useState(false);
+  const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
+  const [totalRows, setTotalRows] = useState(0);
 
   const { control: productControl, handleSubmit: productHandleSubmit, formState: { errors: productErrors }, reset: productReset } = useForm({
     resolver: yupResolver(productSchema),
@@ -90,6 +93,7 @@ export const ProductPricesPage = () => {
       setLoading(true);
       const res = await productApi.getAll({ activeOnly: false });
       setProducts(res.data?.data || []);
+      setTotalRows(res.data?.data?.length || 0);
     } catch {
       enqueueSnackbar('Failed to load products', { variant: 'error' });
     } finally {
@@ -353,8 +357,11 @@ export const ProductPricesPage = () => {
           <DataGrid
             rows={products}
             columns={columns}
+            paginationMode="server"
+            paginationModel={paginationModel}
+            onPaginationModelChange={setPaginationModel}
+            rowCount={totalRows}
             pageSizeOptions={[10, 25, 50]}
-            initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
             loading={loading}
             disableColumnMenu
             density="standard"
@@ -418,8 +425,8 @@ export const ProductPricesPage = () => {
                         <TableCell>₹{price.pricePerBrick?.toFixed(4)}</TableCell>
                         <TableCell>
                           <Chip
-                            label={price.active ? 'Active' : 'Expired'}
-                            color={price.active ? 'success' : 'default'}
+                            label={getPriceStatus(price).label}
+                            color={getPriceStatus(price).color}
                             size="small"
                           />
                         </TableCell>

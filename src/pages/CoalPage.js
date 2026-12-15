@@ -41,10 +41,9 @@ import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
-import { coalApi, supplierApi } from '../services/api';
+import { coalApi, supplierApi, paymentApi } from '../services/api';
 
 const purchaseSchema = yup.object({
-  purchaseNumber: yup.string().max(50),
   supplierId: yup.number().min(1).required('Supplier is required'),
   purchaseDate: yup.date().required('Purchase date is required'),
   quantityTons: yup.number().required('Quantity is required').min(0.01),
@@ -54,12 +53,7 @@ const purchaseSchema = yup.object({
   loadingUnloadingCost: yup.number().min(0).notRequired(),
   truckNumber: yup.string().max(50),
   remarks: yup.string(),
-  paidAmount: yup.number().min(0).notRequired().when('totalAmount', {
-    is: (totalAmount) => totalAmount != null && totalAmount > 0,
-    then: (schema) => schema.max((vals) => vals.totalAmount || Infinity, 'Paid amount cannot exceed total amount'),
-    otherwise: (schema) => schema.notRequired(),
-  }),
-  paymentMode: yup.string().oneOf(['CASH', 'CHEQUE', 'BANK_TRANSFER', 'UPI']).notRequired(),
+  // paymentMode and paidAmount removed from create schema - backend handles auto-generation
 });
 
 const consumptionSchema = yup.object({
@@ -70,6 +64,16 @@ const consumptionSchema = yup.object({
   workerId: yup.number().min(1).notRequired(),
   remarks: yup.string(),
 });
+
+const paymentSchema = yup.object({
+  amount: yup.number().required('Amount is required').min(0.01),
+  paymentDate: yup.date().required('Payment date is required'),
+  paymentMode: yup.string().required('Payment mode is required'),
+  referenceNumber: yup.string().max(50).notRequired(),
+  remarks: yup.string(),
+});
+
+const PAYMENT_MODES = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'];
 
 export const CoalPage = () => {
   const theme = useTheme();
@@ -83,17 +87,16 @@ export const CoalPage = () => {
   const [searchText, setSearchText] = useState('');
   const [suppliers, setSuppliers] = useState([]);
   const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
+  const [purchasesTotalRows, setPurchasesTotalRows] = useState(0);
+  const [consumptionsTotalRows, setConsumptionsTotalRows] = useState(0);
 
   const [openPurchaseDialog, setOpenPurchaseDialog] = useState(false);
-  // The dialog values are not yet wired to JSX; keep the setters used below
-  const [, setOpenPaymentDialog] = useState(false);
-  const [, setSelectedPurchase] = useState(null);
+
   const {
     control: purchaseControl,
     handleSubmit: handlePurchaseSubmit,
-    formState: { errors: purchaseErrors },
+    formState: { purchaseErrors },
     reset: resetPurchase,
-    watch: watchPurchase,
   } = useForm({
     resolver: yupResolver(purchaseSchema),
     defaultValues: {
@@ -103,19 +106,18 @@ export const CoalPage = () => {
       quantityTons: '',
       pricePerTon: '',
       totalAmount: '',
-      transportationCost: '',
-      loadingUnloadingCost: '',
+      transportationCost: undefined,
+      loadingUnloadingCost: undefined,
       truckNumber: '',
       remarks: '',
-      paidAmount: '',
-      paymentMode: '',
     },
+    mode: 'onChange',
   });
 
-  const watchQuantityTons = watchPurchase('quantityTons');
-  const watchPricePerTon = watchPurchase('pricePerTon');
-  const watchTransportCost = watchPurchase('transportationCost');
-  const watchLoadingCost = watchPurchase('loadingUnloadingCost');
+  const watchQuantityTons = purchaseControl?.watch?.('quantityTons') || '';
+  const watchPricePerTon = purchaseControl?.watch?.('pricePerTon') || '';
+  const watchTransportCost = purchaseControl?.watch?.('transportationCost') || '';
+  const watchLoadingCost = purchaseControl?.watch?.('loadingUnloadingCost') || '';
 
   useEffect(() => {
     const qty = parseFloat(watchQuantityTons) || 0;
@@ -124,7 +126,7 @@ export const CoalPage = () => {
     const loadCost = parseFloat(watchLoadingCost) || 0;
     const total = (qty * price) + transport + loadCost;
     if (total > 0) {
-      resetPurchase((formValues) => ({ ...formValues, totalAmount: total }));
+      resetPurchase((formValues) => ({ ...formValues, totalAmount: total.toString() }));
     }
   }, [watchQuantityTons, watchPricePerTon, watchTransportCost, watchLoadingCost, resetPurchase]);
 
@@ -132,50 +134,53 @@ export const CoalPage = () => {
   const {
     control: consumptionControl,
     handleSubmit: handleConsumptionSubmit,
-    formState: { errors: consumptionErrors },
+    formState: { consumptionErrors },
     reset: resetConsumption,
   } = useForm({
     resolver: yupResolver(consumptionSchema),
     defaultValues: {
       consumptionDate: new Date().toISOString().split('T')[0],
       quantityConsumedTons: '',
-      batchId: '',
+      batchId: undefined,
       shift: '',
-      workerId: '',
+      workerId: undefined,
       remarks: '',
     },
+    mode: 'onChange',
   });
 
   const loadPurchases = useCallback(async () => {
-    if (tabValue !== 0) return;
     try {
       setLoading(true);
       const response = await coalApi.getPurchases(paginationModel.page, paginationModel.pageSize, searchText);
-      setPurchases(response.data.data.content);
+      const data = response.data?.data;
+      setPurchases(data?.content || []);
+      setPurchasesTotalRows(data?.totalElements || 0);
     } catch (error) {
       enqueueSnackbar('Failed to load purchases', { variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [tabValue, paginationModel, searchText, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
 
   const loadConsumptions = useCallback(async () => {
-    if (tabValue !== 1) return;
     try {
       setLoading(true);
       const response = await coalApi.getConsumptions(paginationModel.page, paginationModel.pageSize, searchText);
-      setConsumptions(response.data.data.content);
+      const data = response.data?.data;
+      setConsumptions(data?.content || []);
+      setConsumptionsTotalRows(data?.totalElements || 0);
     } catch (error) {
       enqueueSnackbar('Failed to load consumptions', { variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [tabValue, paginationModel, searchText, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
 
   const loadStock = useCallback(async () => {
     try {
       const response = await coalApi.getStock();
-      setStock(response.data.data);
+      setStock(response?.data?.data || null);
     } catch (error) {
       enqueueSnackbar('Failed to load stock', { variant: 'error' });
     }
@@ -184,7 +189,7 @@ export const CoalPage = () => {
   const loadSuppliers = useCallback(async () => {
     try {
       const response = await supplierApi.getAll(0, 200, '');
-      setSuppliers(response.data.data?.content || []);
+      setSuppliers(response?.data?.data?.content || []);
     } catch (error) {
       enqueueSnackbar('Failed to load suppliers', { variant: 'error' });
     }
@@ -200,13 +205,20 @@ export const CoalPage = () => {
   const onSubmitPurchase = async (data) => {
     try {
       setLoading(true);
+      // Build payload - drop empty strings for BigDecimal costs, only send non-null values
+      // Do NOT send paidAmount/paymentMode from create UI (backend auto-generates)
       const submitData = {
-        ...data,
+        supplierId: parseInt(data.supplierId) || undefined,
+        purchaseDate: data.purchaseDate,
+        quantityTons: parseFloat(data.quantityTons) || 0,
+        pricePerTon: parseFloat(data.pricePerTon) || 0,
         totalAmount: data.totalAmount ? parseFloat(data.totalAmount) : undefined,
-        quantityTons: parseFloat(data.quantityTons),
-        pricePerTon: parseFloat(data.pricePerTon),
-        paidAmount: data.paidAmount ? parseFloat(data.paidAmount) : undefined,
-        paymentMode: data.paymentMode,
+        // transportationCost and loadingUnloadingCost: send null if empty string, otherwise the number
+        transportationCost: data.transportationCost !== undefined && data.transportationCost !== '' ? parseFloat(data.transportationCost) : null,
+        loadingUnloadingCost: data.loadingUnloadingCost !== undefined && data.loadingUnloadingCost !== '' ? parseFloat(data.loadingUnloadingCost) : null,
+        truckNumber: data.truckNumber || undefined,
+        remarks: data.remarks || undefined,
+        // paidAmount and paymentMode omitted - backend sets these
       };
       await coalApi.createPurchase(submitData);
       enqueueSnackbar('Coal purchase created successfully', { variant: 'success' });
@@ -240,9 +252,9 @@ export const CoalPage = () => {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
 
-  const handleAddPayment = (purchase) => {
-    setSelectedPurchase(purchase);
-    setOpenPaymentDialog(true);
+  const handleDeletePurchase = (id) => {
+    setDeletingId(id);
+    setDeleteDialogOpen(true);
   };
 
   const confirmDeletePurchase = async () => {
@@ -258,11 +270,6 @@ export const CoalPage = () => {
     }
   };
 
-  const handleDeletePurchase = (id) => {
-    setDeletingId(id);
-    setDeleteDialogOpen(true);
-  };
-
   const cancelDeletePurchase = () => {
     setDeleteDialogOpen(false);
     setDeletingId(null);
@@ -272,6 +279,70 @@ export const CoalPage = () => {
     setTabValue(newValue);
     setSearchText('');
     setPaginationModel({ pageSize: 10, page: 0 });
+  };
+
+  // Add Payment (against a purchase)
+  const [openPaymentDialog, setOpenPaymentDialog] = useState(false);
+  const [paymentPurchase, setPaymentPurchase] = useState(null);
+  const [paymentOutstanding, setPaymentOutstanding] = useState(null);
+  const {
+    control: paymentControl,
+    handleSubmit: handlePaymentSubmit,
+    formState: { paymentErrors },
+    reset: resetPayment,
+  } = useForm({
+    resolver: yupResolver(paymentSchema),
+    defaultValues: {
+      amount: '',
+      paymentDate: new Date().toISOString().split('T')[0],
+      paymentMode: '',
+      referenceNumber: '',
+      remarks: '',
+    },
+    mode: 'onChange',
+  });
+
+  const handleAddPayment = async (purchase) => {
+    setPaymentPurchase(purchase);
+    resetPayment();
+    setOpenPaymentDialog(true);
+    try {
+      const res = await coalApi.getPurchaseOutstanding(purchase.id);
+      setPaymentOutstanding(res.data?.data ?? null);
+    } catch {
+      setPaymentOutstanding(null);
+    }
+  };
+
+  const handleClosePaymentDialog = () => {
+    setOpenPaymentDialog(false);
+    setPaymentPurchase(null);
+    setPaymentOutstanding(null);
+    resetPayment();
+  };
+
+  const onSubmitPayment = async (data) => {
+    try {
+      setLoading(true);
+      await paymentApi.create({
+        supplierId: paymentPurchase.supplierId,
+        purchaseId: paymentPurchase.id,
+        direction: 'OUTGOING',
+        paymentForPurchase: true,
+        amount: parseFloat(data.amount),
+        paymentDate: data.paymentDate,
+        paymentMode: data.paymentMode,
+        referenceNumber: data.referenceNumber || undefined,
+        remarks: data.remarks || undefined,
+      });
+      enqueueSnackbar('Payment recorded successfully', { variant: 'success' });
+      await loadPurchases();
+      handleClosePaymentDialog();
+    } catch (error) {
+      enqueueSnackbar(error.response?.data?.message || 'Failed to record payment', { variant: 'error' });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const purchaseColumns = [
@@ -360,7 +431,7 @@ export const CoalPage = () => {
 
   return (
     <Container maxWidth="xl" sx={{ py: 3 }}>
-      {/* ── Page Header ── */}
+      {/* Page Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.25 }}>
@@ -390,7 +461,7 @@ export const CoalPage = () => {
         </Box>
       </Box>
 
-      {/* ── Stock Summary Cards ── */}
+      {/* Stock Summary Cards */}
       {stock && (
         <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={6} sm={3}>
@@ -554,7 +625,7 @@ export const CoalPage = () => {
         </Grid>
       )}
 
-      {/* ── Tabs + Search + DataGrid ── */}
+      {/* Tabs + Search + DataGrid */}
       <Paper sx={{ borderRadius: 2, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
         <Tabs
           value={tabValue}
@@ -575,7 +646,10 @@ export const CoalPage = () => {
             fullWidth
             placeholder={`Search ${tabValue === 0 ? 'purchases by number or truck' : 'consumptions by batch or shift'}...`}
             value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              setPaginationModel((m) => ({ ...m, page: 0 }));
+            }}
             InputProps={{
               startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
             }}
@@ -588,8 +662,10 @@ export const CoalPage = () => {
             <DataGrid
               rows={purchases}
               columns={purchaseColumns}
+              paginationMode="server"
               paginationModel={paginationModel}
               onPaginationModelChange={setPaginationModel}
+              rowCount={purchasesTotalRows}
               pageSizeOptions={[5, 10, 25]}
               loading={loading}
               disableColumnMenu
@@ -605,8 +681,10 @@ export const CoalPage = () => {
             <DataGrid
               rows={consumptions}
               columns={consumptionColumns}
+              paginationMode="server"
               paginationModel={paginationModel}
               onPaginationModelChange={setPaginationModel}
+              rowCount={consumptionsTotalRows}
               pageSizeOptions={[5, 10, 25]}
               loading={loading}
               disableColumnMenu
@@ -622,7 +700,7 @@ export const CoalPage = () => {
         </Box>
       </Paper>
 
-      {/* ── Add Purchase Dialog ── */}
+      {/* Add Purchase Dialog */}
       <Dialog open={openPurchaseDialog} onClose={() => setOpenPurchaseDialog(false)} maxWidth="sm" fullWidth fullScreen={isMobile}
         PaperProps={{ sx: { borderRadius: 2 } }}>
         <DialogTitle sx={{ pb: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -639,23 +717,18 @@ export const CoalPage = () => {
               Purchase Details
             </Typography>
 
-            <Controller name="purchaseNumber" control={purchaseControl} render={({ field }) => (
-              <TextField {...field} label="Purchase Number (optional)" fullWidth />
+            <Controller name="supplierId" control={purchaseControl} render={({ field }) => (
+              <FormControl fullWidth error={!!purchaseErrors.supplierId}>
+                <InputLabel>Supplier *</InputLabel>
+                <Select {...field} label="Supplier *" onChange={(e) => field.onChange(e.target.value)} value={field.value || ''}>
+                  <MenuItem value="">Select Supplier</MenuItem>
+                  {suppliers.map((s) => (<MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>))}
+                </Select>
+                {purchaseErrors.supplierId && <Typography variant="caption" color="error">{purchaseErrors.supplierId.message}</Typography>}
+              </FormControl>
             )} />
 
             <Grid container spacing={2}>
-              <Grid item xs={12} sm={6}>
-                <Controller name="supplierId" control={purchaseControl} render={({ field }) => (
-                  <FormControl fullWidth error={!!purchaseErrors.supplierId}>
-                    <InputLabel>Supplier *</InputLabel>
-                    <Select {...field} label="Supplier *" onChange={(e) => field.onChange(e.target.value)} value={field.value || ''}>
-                      <MenuItem value="">Select Supplier</MenuItem>
-                      {suppliers.map((s) => (<MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>))}
-                    </Select>
-                    {purchaseErrors.supplierId && <Typography variant="caption" color="error">{purchaseErrors.supplierId.message}</Typography>}
-                  </FormControl>
-                )} />
-              </Grid>
               <Grid item xs={12} sm={6}>
                 <Controller name="purchaseDate" control={purchaseControl} render={({ field }) => (
                   <TextField {...field} label="Purchase Date" type="date" fullWidth InputLabelProps={{ shrink: true }}
@@ -663,12 +736,12 @@ export const CoalPage = () => {
                     onChange={(e) => field.onChange(e.target.value)} />
                 )} />
               </Grid>
+              <Grid item xs={12} sm={6}>
+                <Controller name="truckNumber" control={purchaseControl} render={({ field }) => (
+                  <TextField {...field} label="Truck Number" fullWidth />
+                )} />
+              </Grid>
             </Grid>
-
-            <Divider />
-            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
-              Cost Breakdown
-            </Typography>
 
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
@@ -693,11 +766,6 @@ export const CoalPage = () => {
             </Typography>
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
-                <Controller name="truckNumber" control={purchaseControl} render={({ field }) => (
-                  <TextField {...field} label="Truck Number" fullWidth />
-                )} />
-              </Grid>
-              <Grid item xs={12} sm={6}>
                 <Controller name="remarks" control={purchaseControl} render={({ field }) => (
                   <TextField {...field} label="Remarks" multiline rows={2} fullWidth />
                 )} />
@@ -708,7 +776,6 @@ export const CoalPage = () => {
             <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
               Payment Details
             </Typography>
-
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
                 <Controller name="paidAmount" control={purchaseControl} render={({ field }) => (
@@ -741,7 +808,7 @@ export const CoalPage = () => {
         </form>
       </Dialog>
 
-      {/* ── Add Consumption Dialog ── */}
+      {/* Add Consumption Dialog */}
       <Dialog open={openConsumptionDialog} onClose={() => setOpenConsumptionDialog(false)} maxWidth="sm" fullWidth fullScreen={isMobile}
         PaperProps={{ sx: { borderRadius: 2 } }}>
         <DialogTitle sx={{ pb: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -793,7 +860,7 @@ export const CoalPage = () => {
         </form>
       </Dialog>
 
-      {/* ── Delete Confirmation Dialog ── */}
+      {/* Delete Confirmation Dialog */}
       <Dialog open={deleteDialogOpen} onClose={cancelDeletePurchase} maxWidth="xs" fullWidth
         PaperProps={{ sx: { borderRadius: 2 } }}>
         <DialogTitle sx={{ pb: 0 }}>
@@ -815,6 +882,78 @@ export const CoalPage = () => {
             Delete
           </Button>
         </DialogActions>
+      </Dialog>
+
+      {/* Add Payment Dialog (against a purchase) */}
+      <Dialog open={openPaymentDialog} onClose={handleClosePaymentDialog} maxWidth="sm" fullWidth fullScreen={isMobile}
+        PaperProps={{ sx: { borderRadius: 2 } }}>
+        <DialogTitle sx={{ pb: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ width: 32, height: 32, borderRadius: '50%', bgcolor: 'success.light', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <WalletIcon sx={{ color: '#fff', fontSize: 18 }} />
+          </Box>
+          Add Payment - {paymentPurchase?.purchaseNumber || ''}
+        </DialogTitle>
+        <form onSubmit={handlePaymentSubmit(onSubmitPayment)}>
+          <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
+            <Grid container spacing={2}>
+              <Grid item xs={6}>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                  Total: <Typography component="span" variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                    ₹{Number(paymentPurchase?.totalAmount)?.toLocaleString('en-IN')}
+                  </Typography>
+                </Typography>
+              </Grid>
+              <Grid item xs={6}>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                  Outstanding: <Typography component="span" variant="body2" sx={{ fontWeight: 600, color: paymentOutstanding > 0 ? 'error.main' : 'success.main' }}>
+                    {paymentOutstanding != null ? `₹${Number(paymentOutstanding)?.toLocaleString('en-IN')}` : '...'}
+                  </Typography>
+                </Typography>
+              </Grid>
+            </Grid>
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <Controller name="amount" control={paymentControl} render={({ field }) => (
+                  <TextField {...field} label="Amount (₹)" type="number" fullWidth
+                    error={!!paymentErrors.amount} helperText={paymentErrors.amount?.message}
+                    inputProps={{ type: 'number', step: '0.01' }} onChange={(e) => field.onChange(e.target.value ? parseFloat(e.target.value) : '')} />
+                )} />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Controller name="paymentDate" control={paymentControl} render={({ field }) => (
+                  <TextField {...field} label="Payment Date" type="date" fullWidth InputLabelProps={{ shrink: true }}
+                    error={!!paymentErrors.paymentDate} helperText={paymentErrors.paymentDate?.message}
+                    onChange={(e) => field.onChange(e.target.value)} />
+                )} />
+              </Grid>
+            </Grid>
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <Controller name="paymentMode" control={paymentControl} render={({ field }) => (
+                  <TextField select {...field} label="Payment Mode" fullWidth
+                    value={field.value || ''} error={!!paymentErrors.paymentMode} helperText={paymentErrors.paymentMode?.message}
+                    onChange={(e) => field.onChange(e.target.value)}>
+                    {PAYMENT_MODES.map((m) => (<MenuItem key={m} value={m}>{m.replace('_', ' ')}</MenuItem>))}
+                  </TextField>
+                )} />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Controller name="referenceNumber" control={paymentControl} render={({ field }) => (
+                  <TextField {...field} label="Reference Number" fullWidth />
+                )} />
+              </Grid>
+            </Grid>
+            <Controller name="remarks" control={paymentControl} render={({ field }) => (
+              <TextField {...field} label="Remarks" multiline rows={2} fullWidth />
+            )} />
+          </DialogContent>
+          <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+            <Button onClick={handleClosePaymentDialog} sx={{ textTransform: 'none' }}>Cancel</Button>
+            <Button variant="contained" type="submit" disabled={loading} sx={{ textTransform: 'none', fontWeight: 600 }}>
+              {loading ? 'Recording...' : 'Record Payment'}
+            </Button>
+          </DialogActions>
+        </form>
       </Dialog>
     </Container>
   );

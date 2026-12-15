@@ -40,6 +40,8 @@ export const UsersPage = () => {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
+  const [totalRows, setTotalRows] = useState(0);
 
   // Create-user dialog
   const [createOpen, setCreateOpen] = useState(false);
@@ -59,14 +61,16 @@ export const UsersPage = () => {
   const loadUsers = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await userApi.getAll();
-      setUsers(response.data.data || []);
+      const response = await userApi.getAll(paginationModel.page, paginationModel.pageSize);
+      const data = response.data.data;
+      setUsers(data.content || []);
+      setTotalRows(data.totalElements || 0);
     } catch (error) {
       enqueueSnackbar(error.response?.data?.message || 'Failed to load users', { variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, enqueueSnackbar]);
 
   const loadRoles = useCallback(async () => {
     try {
@@ -276,6 +280,10 @@ export const UsersPage = () => {
             rows={users}
             columns={columns}
             loading={loading}
+            paginationMode="server"
+            paginationModel={paginationModel}
+            onPaginationModelChange={setPaginationModel}
+            rowCount={totalRows}
             pageSizeOptions={[10, 25, 50]}
             disableRowSelectionOnClick
             sx={{ border: 'none' }}

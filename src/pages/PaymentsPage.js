@@ -27,17 +27,19 @@ import {
   Search as SearchIcon,
   Visibility as ViewIcon,
 } from '@mui/icons-material';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm, Controller, useWatch } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
-import { paymentApi, customerApi, orderApi } from '../services/api';
+import { paymentApi, customerApi, orderApi, supplierApi } from '../services/api';
 
 const paymentSchema = yup.object({
   paymentNumber: yup.string().required('Payment number is required').max(50),
-  customerId: yup.string().required('Customer is required'),
+  customerId: yup.string().nullable(),
+  supplierId: yup.string().nullable(),
   orderId: yup.string().nullable(),
+  direction: yup.string().required('Direction is required'),
   paymentDate: yup.date().required('Payment date is required'),
   amount: yup.number().min(0.01, 'Amount must be greater than 0').required('Amount is required'),
   paymentMode: yup.string().required('Payment mode is required'),
@@ -48,13 +50,11 @@ const paymentSchema = yup.object({
 
 const PAYMENT_MODES = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'];
 const PAYMENT_TYPES = ['ORDER_PAYMENT', 'ADVANCE', 'REFUND'];
+const PAYMENT_DIRECTIONS = ['INCOMING', 'OUTGOING'];
 
-// Fallback sample orders (API endpoint not yet implemented in backend)
-const SAMPLE_ORDERS = [
-  { id: 1, orderNumber: 'ORD-001', totalAmount: 50000 },
-  { id: 2, orderNumber: 'ORD-002', totalAmount: 75000 },
-  { id: 3, orderNumber: 'ORD-003', totalAmount: 32000 },
-];
+// Order options are loaded from the API (orderApi.getAll). No mock fallback —
+// a fake dropdown would let users reference orders that don't exist.
+const SAMPLE_ORDERS = [];
 
 const getStatusColor = (status) => {
   switch (status) {
@@ -93,6 +93,7 @@ export const PaymentsPage = () => {
   const { enqueueSnackbar } = useSnackbar();
   const [payments, setPayments] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
@@ -101,11 +102,13 @@ export const PaymentsPage = () => {
   const [editingId, setEditingId] = useState(null);
   const [searchText, setSearchText] = useState('');
   const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
+  const [totalRows, setTotalRows] = useState(0);
 
   // KPI Stats
   const [totalPayments, setTotalPayments] = useState(0);
   const [completedPayments, setCompletedPayments] = useState(0);
   const [pendingPayments, setPendingPayments] = useState(0);
+  const [thisMonthPayments, setThisMonthPayments] = useState(0);
 
   const {
     control,
@@ -117,7 +120,9 @@ export const PaymentsPage = () => {
     defaultValues: {
       paymentNumber: '',
       customerId: '',
+      supplierId: '',
       orderId: '',
+      direction: 'INCOMING',
       paymentDate: new Date().toISOString().split('T')[0],
       amount: 0,
       paymentMode: 'CASH',
@@ -127,7 +132,27 @@ export const PaymentsPage = () => {
     },
   });
 
-  // Load customers and orders for dropdowns
+  // Watch the customer/direction so dependent dropdowns update live
+  const watchedCustomerId = useWatch({ control, name: 'customerId' });
+  const watchedDirection = useWatch({ control, name: 'direction' });
+  const watchedOrderId = useWatch({ control, name: 'orderId' });
+  const watchedAmount = useWatch({ control, name: 'amount' });
+
+  // Max payable for the selected order. The backend counts only COMPLETED payments,
+  // and this form always submits COMPLETED, so when editing the amount in the form is
+  // already inside the order's paid total and must be added back (server excludes it).
+  const selectedOrder = orders.find((o) => String(o.id) === String(watchedOrderId));
+  const orderBalance = selectedOrder
+    ? (Number.isFinite(Number(selectedOrder.balanceAmount))
+        ? Number(selectedOrder.balanceAmount)
+        : Math.max(0, Number(selectedOrder.totalAmount) || 0))
+    : null;
+  const maxPayable = orderBalance == null
+    ? null
+    : orderBalance + (editingId ? (Number(watchedAmount) || 0) : 0);
+  const overPaying = maxPayable != null && (Number(watchedAmount) || 0) > maxPayable;
+
+  // Load customers, suppliers and orders for dropdowns
   useEffect(() => {
     const loadDropdowns = async () => {
       try {
@@ -135,6 +160,12 @@ export const PaymentsPage = () => {
         setCustomers(custRes.data?.data?.content || []);
       } catch (error) {
         console.error('Failed to load customers:', error);
+      }
+      try {
+        const supRes = await supplierApi.getAll(0, 100, '');
+        setSuppliers(supRes.data?.data?.content || []);
+      } catch (error) {
+        console.error('Failed to load suppliers:', error);
       }
       try {
         const ordRes = await orderApi.getAll(0, 100);
@@ -154,17 +185,9 @@ export const PaymentsPage = () => {
       try {
         setLoading(true);
         const response = await paymentApi.getAll(paginationModel.page, paginationModel.pageSize, searchText);
-        setPayments(response.data.data.content || []);
-
-        // Calculate KPI
-        const allPayments = response.data.data.content || [];
-        const total = allPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
-        const completed = allPayments.filter(p => p.status === 'COMPLETED').length;
-        const pending = allPayments.filter(p => p.status === 'PENDING').length;
-        setTotalPayments(total);
-        setCompletedPayments(completed);
-        setPendingPayments(pending);
-
+        const data = response.data?.data || {};
+        setPayments(data.content || []);
+        setTotalRows(data.totalElements || 0);
         setLoading(false);
       } catch (error) {
         enqueueSnackbar('Failed to load payments', { variant: 'error' });
@@ -172,16 +195,59 @@ export const PaymentsPage = () => {
       }
     };
     loadPayments();
-  }, [paginationModel, searchText, enqueueSnackbar]);
+  }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
+
+  // Load KPIs from the full dataset (not just the current page)
+  useEffect(() => {
+    const loadKpis = async () => {
+      try {
+        const res = await paymentApi.getAll(0, 500, '');
+        const allPayments = res.data?.data?.content || [];
+        const total = allPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        const completed = allPayments.filter(p => p.status === 'COMPLETED').length;
+        const pending = allPayments.filter(p => p.status === 'PENDING').length;
+        const now = new Date();
+        const thisMonth = allPayments.filter(p => {
+          const d = new Date(p.paymentDate);
+          return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+        }).length;
+        setTotalPayments(total);
+        setCompletedPayments(completed);
+        setPendingPayments(pending);
+        setThisMonthPayments(thisMonth);
+      } catch (error) {
+        console.error('Failed to load payment KPIs:', error);
+      }
+    };
+    loadKpis();
+  }, []);
 
   const onSubmit = async (data) => {
     try {
+      // Client-side pre-block for overpayment (the backend enforces this authoritatively).
+      if (overPaying) {
+        enqueueSnackbar(`Payment exceeds the order balance — max payable ₹${maxPayable.toLocaleString('en-IN')}`, { variant: 'error' });
+        return;
+      }
       setLoading(true);
+      // Backend binds the Payment entity directly (numeric Long ids, enum strings).
+      // Blank string ids would fail deserialization — normalize to null.
+      const isOutgoing = data.direction === 'OUTGOING';
+      const payload = {
+        ...data,
+        customerId: !isOutgoing && data.customerId !== '' && data.customerId != null ? Number(data.customerId) : null,
+        supplierId: isOutgoing && data.supplierId !== '' && data.supplierId != null ? Number(data.supplierId) : null,
+        orderId: data.orderId !== '' && data.orderId != null ? Number(data.orderId) : null,
+        amount: Number(data.amount) || 0,
+        direction: data.direction || 'INCOMING',
+        paymentForPurchase: false,
+        status: data.status || 'COMPLETED',
+      };
       if (editingId) {
-        await paymentApi.update(editingId, data);
+        await paymentApi.update(editingId, payload);
         enqueueSnackbar('Payment updated successfully', { variant: 'success' });
       } else {
-        await paymentApi.create(data);
+        await paymentApi.create(payload);
         enqueueSnackbar('Payment created successfully', { variant: 'success' });
       }
       setOpenDialog(false);
@@ -189,9 +255,12 @@ export const PaymentsPage = () => {
       setEditingId(null);
       // Reload payments
       const response = await paymentApi.getAll(paginationModel.page, paginationModel.pageSize, searchText);
-      setPayments(response.data.data.content || []);
+      const resData = response.data?.data || {};
+      setPayments(resData.content || []);
+      setTotalRows(resData.totalElements || 0);
     } catch (error) {
-      enqueueSnackbar(error.response?.data?.message || 'Failed to save payment', { variant: 'error' });
+      const errMsg = error.response?.data?.message || error.response?.data?.error || error.message || 'Failed to save payment';
+      enqueueSnackbar(errMsg, { variant: 'error', autoHideDuration: 6000 });
     } finally {
       setLoading(false);
     }
@@ -202,8 +271,10 @@ export const PaymentsPage = () => {
       setEditingId(payment.id);
       reset({
         paymentNumber: payment.paymentNumber,
-        customerId: payment.customer?.id?.toString() || '',
-        orderId: payment.order?.id?.toString() || '',
+        customerId: payment.customerId?.toString() || '',
+        supplierId: payment.supplierId?.toString() || '',
+        orderId: payment.orderId?.toString() || '',
+        direction: payment.direction || 'INCOMING',
         paymentDate: payment.paymentDate,
         amount: payment.amount,
         paymentMode: payment.paymentMode,
@@ -215,7 +286,9 @@ export const PaymentsPage = () => {
       reset({
         paymentNumber: `PAY-${Date.now()}`,
         customerId: '',
+        supplierId: '',
         orderId: '',
+        direction: 'INCOMING',
         paymentDate: new Date().toISOString().split('T')[0],
         amount: 0,
         paymentMode: 'CASH',
@@ -250,13 +323,13 @@ export const PaymentsPage = () => {
       field: 'customerName',
       headerName: 'Customer',
       width: 150,
-      valueGetter: (params) => params.row.customer?.name || ''
+      valueGetter: (params) => params.row.customerName || params.row.customer?.name || ''
     },
     {
-      field: 'orderCode',
+      field: 'orderNumber',
       headerName: 'Order #',
       width: 120,
-      valueGetter: (params) => params.row.order?.orderNumber || ''
+      valueGetter: (params) => params.row.orderNumber || params.row.order?.orderNumber || ''
     },
     { field: 'paymentDate', headerName: 'Date', width: 110 },
     {
@@ -376,11 +449,7 @@ export const PaymentsPage = () => {
                 This Month
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                {payments.filter(p => {
-                  const d = new Date(p.paymentDate);
-                  const now = new Date();
-                  return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-                }).length}
+                {thisMonthPayments}
               </Typography>
             </CardContent>
           </Card>
@@ -393,7 +462,10 @@ export const PaymentsPage = () => {
           fullWidth
           placeholder="Search payments..."
           value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setPaginationModel((m) => ({ ...m, page: 0 }));
+          }}
           InputProps={{
             startAdornment: <SearchIcon sx={{ mr: 1, color: theme.palette.text.secondary }} />,
           }}
@@ -406,8 +478,10 @@ export const PaymentsPage = () => {
         <DataGrid
           rows={payments}
           columns={columns}
+          paginationMode="server"
           paginationModel={paginationModel}
           onPaginationModelChange={setPaginationModel}
+          rowCount={totalRows}
           pageSizeOptions={[5, 10, 25]}
           loading={loading}
           disableColumnMenu
@@ -438,25 +512,69 @@ export const PaymentsPage = () => {
           />
 
           <Controller
-            name="customerId"
+            name="direction"
             control={control}
             render={({ field }) => (
               <TextField
                 {...field}
-                label="Customer"
+                label="Direction"
                 select
                 fullWidth
-                error={!!errors.customerId}
-                helperText={errors.customerId?.message}
+                error={!!errors.direction}
+                helperText={errors.direction?.message}
               >
-                {customers.map((cust) => (
-                  <MenuItem key={cust.id} value={cust.id}>
-                    {cust.customerCode} - {cust.name}
+                {PAYMENT_DIRECTIONS.map((dir) => (
+                  <MenuItem key={dir} value={dir}>
+                    {dir === 'INCOMING' ? 'Incoming (from customer)' : 'Outgoing (to supplier)'}
                   </MenuItem>
                 ))}
               </TextField>
             )}
           />
+
+          {watchedDirection === 'OUTGOING' ? (
+            <Controller
+              name="supplierId"
+              control={control}
+              render={({ field }) => (
+                <TextField
+                  {...field}
+                  label="Supplier"
+                  select
+                  fullWidth
+                  required={watchedDirection === 'OUTGOING'}
+                >
+                  {suppliers.map((sup) => (
+                    <MenuItem key={sup.id} value={sup.id}>
+                      {sup.supplierCode} - {sup.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
+          ) : (
+            <Controller
+              name="customerId"
+              control={control}
+              render={({ field }) => (
+                <TextField
+                  {...field}
+                  label="Customer"
+                  select
+                  fullWidth
+                  required
+                  error={!!errors.customerId}
+                  helperText={errors.customerId?.message}
+                >
+                  {customers.map((cust) => (
+                    <MenuItem key={cust.id} value={cust.id}>
+                      {cust.customerCode} - {cust.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
+          )}
 
           <Controller
             name="orderId"
@@ -469,14 +587,35 @@ export const PaymentsPage = () => {
                 fullWidth
               >
                 <MenuItem value="">-- None --</MenuItem>
-                {orders.map((ord) => (
-                  <MenuItem key={ord.id} value={ord.id}>
-                    {ord.orderNumber} - ₹{ord.totalAmount?.toLocaleString()}
-                  </MenuItem>
-                ))}
+                {orders
+                  .filter((ord) =>
+                    watchedCustomerId
+                      ? ord.customerId === Number(watchedCustomerId) || ord.customer?.id === Number(watchedCustomerId)
+                      : true
+                  )
+                  .map((ord) => {
+                    const total = Number(ord.totalAmount) || 0;
+                    const balance = Number(ord.balanceAmount);
+                    const isBal = Number.isFinite(balance) ? balance : Math.max(0, total);
+                    const label = isBal > 0
+                      ? `${ord.orderNumber} - ₹${total.toLocaleString('en-IN')} (balance ₹${isBal.toLocaleString('en-IN')})`
+                      : `${ord.orderNumber} - ₹${total.toLocaleString('en-IN')} (settled)`;
+                    return (
+                      <MenuItem key={ord.id} value={ord.id}>
+                        {label}
+                      </MenuItem>
+                    );
+                  })}
               </TextField>
             )}
           />
+          {selectedOrder && (
+            <Typography variant="caption" sx={{ color: overPaying ? theme.palette.error.main : theme.palette.text.secondary, fontWeight: 600 }}>
+              {orderBalance > 0
+                ? `Outstanding balance ₹${orderBalance.toLocaleString('en-IN')} — you can pay up to ${maxPayable ? `₹${maxPayable.toLocaleString('en-IN')}` : '₹0'}`
+                : 'This order is fully settled'}
+            </Typography>
+          )}
 
           <Grid container spacing={2}>
             <Grid item xs={12} sm={6}>
@@ -509,8 +648,12 @@ export const PaymentsPage = () => {
                     InputProps={{
                       startAdornment: <InputAdornment position="start">₹</InputAdornment>,
                     }}
-                    error={!!errors.amount}
-                    helperText={errors.amount?.message}
+                    error={!!errors.amount || overPaying}
+                    helperText={
+                      overPaying
+                        ? `Exceeds order balance — max payable ₹${maxPayable.toLocaleString('en-IN')}`
+                        : errors.amount?.message
+                    }
                   />
                 )}
               />
@@ -622,7 +765,7 @@ export const PaymentsPage = () => {
                   Customer
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {selectedPayment.customer?.name}
+                  {selectedPayment.customerName || selectedPayment.customer?.name}
                 </Typography>
               </Grid>
               <Grid item xs={12} sm={6}>
@@ -630,7 +773,7 @@ export const PaymentsPage = () => {
                   Order
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {selectedPayment.order?.orderNumber || '-'}
+                  {selectedPayment.orderNumber || selectedPayment.order?.orderNumber || '-'}
                 </Typography>
               </Grid>
               <Grid item xs={12} sm={6}>

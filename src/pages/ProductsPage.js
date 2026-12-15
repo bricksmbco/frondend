@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -38,6 +38,7 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
 import { productApi } from '../services/api';
+import { getPriceStatus } from '../utils/priceStatus';
 
 const productSchema = yup.object({
   productCode: yup.string().max(50).notRequired(),
@@ -67,6 +68,7 @@ export const ProductsPage = () => {
   const [openDialog, setOpenDialog] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [paginationModel, setPaginationModel] = useState({ pageSize: 10, page: 0 });
+  const [totalRows, setTotalRows] = useState(0);
 
   // Price dialog state
   const [openPriceDialog, setOpenPriceDialog] = useState(false);
@@ -105,20 +107,22 @@ export const ProductsPage = () => {
   });
 
   // Load products from API
-  useEffect(() => {
-    const loadProducts = async () => {
-      try {
-        setLoading(true);
-        const response = await productApi.getAll();
-        setProducts(response.data?.data || []);
-        setLoading(false);
-      } catch (error) {
-        enqueueSnackbar('Failed to load products', { variant: 'error' });
-        setLoading(false);
-      }
-    };
-    loadProducts();
+  const loadProducts = useCallback(async () => {
+    try {
+      setLoading(true);
+      const response = await productApi.getAll({ activeOnly: true });
+      setProducts(response.data?.data || []);
+      setTotalRows(response.data?.data?.length || 0);
+      setLoading(false);
+    } catch (error) {
+      enqueueSnackbar('Failed to load products', { variant: 'error' });
+      setLoading(false);
+    }
   }, [enqueueSnackbar]);
+
+  useEffect(() => {
+    loadProducts();
+  }, [loadProducts]);
 
   const onSubmit = async (data) => {
     try {
@@ -357,8 +361,10 @@ export const ProductsPage = () => {
           <DataGrid
             rows={products}
             columns={columns}
+            paginationMode="server"
             paginationModel={paginationModel}
             onPaginationModelChange={setPaginationModel}
+            rowCount={totalRows}
             pageSizeOptions={[5, 10, 25]}
             loading={loading}
             disableColumnMenu
@@ -550,8 +556,8 @@ export const ProductsPage = () => {
                         <TableCell>₹{price.pricePerBrick?.toFixed(4)}</TableCell>
                         <TableCell>
                           <Chip
-                            label={price.active ? 'Active' : 'Expired'}
-                            color={price.active ? 'success' : 'default'}
+                            label={getPriceStatus(price).label}
+                            color={getPriceStatus(price).color}
                             size="small"
                           />
                         </TableCell>

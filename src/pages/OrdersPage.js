@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
@@ -15,15 +15,7 @@ import {
   useTheme,
   useMediaQuery,
   Grid,
-  
   MenuItem,
-  
-  
-  
-  
-  
-  
-  
   Chip,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
@@ -39,68 +31,33 @@ import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
-import { customerApi } from '../services/api';
+import { customerApi, orderApi, productApi } from '../services/api';
 
 const orderSchema = yup.object({
-  orderCode: yup.string().required('Order code is required').max(50),
+  orderNumber: yup.string().required('Order number is required').max(50),
   customerId: yup.string().required('Customer is required'),
   orderDate: yup.date().required('Order date is required'),
-  deliveryDate: yup.date().required('Delivery date is required'),
-  totalAmount: yup.number().min(0).required('Total amount is required'),
-  status: yup.string().required('Status is required'),
-  notes: yup.string().max(500),
+  status: yup.string().optional(),
+  remarks: yup.string().max(500).optional(),
 });
 
-const SAMPLE_ORDERS = [
-  {
-    id: 1,
-    orderCode: 'ORD-001',
-    customerId: 'CUST-001',
-    customerName: 'ABC Construction',
-    orderDate: '2026-09-15',
-    deliveryDate: '2026-09-25',
-    totalAmount: 450000,
-    status: 'Completed',
-    items: 2,
-  },
-  {
-    id: 2,
-    orderCode: 'ORD-002',
-    customerId: 'CUST-002',
-    customerName: 'XYZ Builders',
-    orderDate: '2026-09-18',
-    deliveryDate: '2026-09-28',
-    totalAmount: 750000,
-    status: 'Pending',
-    items: 3,
-  },
-  {
-    id: 3,
-    orderCode: 'ORD-003',
-    customerId: 'CUST-003',
-    customerName: 'PQR Industries',
-    orderDate: '2026-09-20',
-    deliveryDate: '2026-10-05',
-    totalAmount: 1200000,
-    status: 'Processing',
-    items: 4,
-  },
+const ORDER_STATUSES = [
+  'CREATED', 'CONFIRMED', 'PARTIALLY_PAID', 'PAID', 'DISPATCHED', 'COMPLETED', 'CANCELLED'
 ];
-
-const ORDER_STATUSES = ['Pending', 'Processing', 'Ready for Dispatch', 'Dispatched', 'Completed', 'Cancelled'];
 
 const getStatusColor = (status) => {
   switch (status) {
-    case 'Completed':
+    case 'COMPLETED':
+    case 'PAID':
       return 'success';
-    case 'Processing':
-    case 'Ready for Dispatch':
+    case 'CONFIRMED':
+    case 'PARTIALLY_PAID':
       return 'info';
-    case 'Dispatched':
+    case 'DISPATCHED':
       return 'warning';
-    case 'Pending':
+    case 'CREATED':
       return 'default';
-    case 'Cancelled':
+    case 'CANCELLED':
       return 'error';
     default:
       return 'default';
@@ -112,7 +69,7 @@ export const OrdersPage = () => {
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { hasEntitlement } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
-  const [orders, setOrders] = useState(SAMPLE_ORDERS);
+  const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
@@ -120,28 +77,50 @@ export const OrdersPage = () => {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [searchText, setSearchText] = useState('');
+  const [products, setProducts] = useState([]);
+  const [orderItems, setOrderItems] = useState([]);
   const [paginationModel, setPaginationModel] = useState({
     pageSize: 10,
     page: 0,
   });
+  const [totalRows, setTotalRows] = useState(0);
 
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-    reset,
-  } = useForm({
-    resolver: yupResolver(orderSchema),
-    defaultValues: {
-      orderCode: '',
-      customerId: '',
-      orderDate: '',
-      deliveryDate: '',
-      totalAmount: 0,
-      status: 'Pending',
-      notes: '',
-    },
-  });
+  // Load products for the order line-items editor
+  useEffect(() => {
+    const loadProducts = async () => {
+      try {
+        const res = await productApi.getAll({ activeOnly: true });
+        setProducts(Array.isArray(res.data?.data) ? res.data.data : []);
+      } catch (error) {
+        console.error('Failed to load products:', error);
+      }
+    };
+    loadProducts();
+  }, []);
+
+  const loadOrders = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await orderApi.getAll(paginationModel.page, paginationModel.pageSize, searchText);
+      const data = res.data?.data || {};
+      const content = data.content || [];
+      setTotalRows(data.totalElements || 0);
+      // Flatten the customer name for the data grid
+      const formattedOrders = content.map(o => ({
+        ...o,
+        customerName: o.customer?.name || 'Unknown'
+      }));
+      setOrders(formattedOrders);
+    } catch (error) {
+      enqueueSnackbar('Failed to load orders', { variant: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  }, [paginationModel.page, paginationModel.pageSize, searchText, enqueueSnackbar]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
 
   // Load customers from API for dropdown
   useEffect(() => {
@@ -156,17 +135,97 @@ export const OrdersPage = () => {
     loadCustomers();
   }, []);
 
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+    reset,
+  } = useForm({
+    resolver: yupResolver(orderSchema),
+    defaultValues: {
+      orderNumber: '',
+      customerId: '',
+      orderDate: new Date().toISOString().split('T')[0],
+      totalAmount: 0,
+      status: 'CREATED',
+      remarks: '',
+    },
+  });
+
+  const updateOrderItemRow = (idx, field, value) => {
+    setOrderItems((prev) => prev.map((item, i) => {
+      if (i !== idx) return item;
+      const updated = { ...item, [field]: value };
+
+      if (field === 'quantityTrolleys') {
+        const product = products.find(p => p.id === Number(updated.productId));
+        const bpt = product?.bricksPerTrolley || 1500;
+        updated.quantityBricks = value ? Math.round(Number(value) * bpt) : '';
+      }
+
+      return updated;
+    }));
+
+    // When product changes, auto-fill rate and default quantities from the product's current price
+    if (field === 'productId' && value) {
+      const product = products.find(p => p.id === Number(value));
+      const price = product?.currentPricePerTrolley;
+      const bpt = product?.bricksPerTrolley || 1500;
+      if (price != null) {
+        setOrderItems((prev) => prev.map((item, i) => i === idx ? {
+          ...item,
+          ratePerTrolley: price,
+          quantityTrolleys: item.quantityTrolleys || 1,
+          quantityBricks: item.quantityBricks || bpt,
+        } : item));
+      }
+    }
+  };
+
+  const addOrderItemRow = () => {
+    const firstProduct = products[0]?.id || '';
+    const firstPrice = products[0]?.currentPricePerTrolley ?? '';
+    const defaultTrolleys = 1; // Default to 1 trolley
+    const defaultBricks = products[0]?.bricksPerTrolley ? products[0].bricksPerTrolley * defaultTrolleys : '';
+    setOrderItems((prev) => [
+      ...prev,
+      {
+        productId: firstProduct,
+        quantityBricks: defaultBricks,
+        quantityTrolleys: defaultTrolleys,
+        ratePerTrolley: firstPrice,
+      },
+    ]);
+  };
+
+  const removeOrderItemRow = (idx) => setOrderItems((prev) => prev.filter((_, i) => i !== idx));
+
   const onSubmit = async (data) => {
     try {
       setLoading(true);
       if (editingId) {
-        enqueueSnackbar('Order updated successfully', { variant: 'success' });
+        // Update status only for now as per current backend implementation
+        await orderApi.updateStatus(editingId, data.status);
+        enqueueSnackbar('Order status updated successfully', { variant: 'success' });
       } else {
+        const payload = { ...data, customerId: Number(data.customerId) };
+        delete payload.totalAmount; // let backend compute it from items
+        if (orderItems.length) {
+          payload.items = orderItems.map((it) => ({
+            productId: Number(it.productId),
+            quantityBricks: Number(it.quantityBricks),
+            quantityTrolleys: it.quantityTrolleys ? Number(it.quantityTrolleys) : undefined,
+            ratePerTrolley: Number(it.ratePerTrolley),
+          })).filter((it) => it.productId && it.quantityBricks);
+        }
+        await orderApi.create(payload);
         enqueueSnackbar('Order created successfully', { variant: 'success' });
       }
       setOpenDialog(false);
       reset();
       setEditingId(null);
+      setOrderItems([]);
+      loadOrders();
     } catch (error) {
       enqueueSnackbar(error.response?.data?.message || 'Failed to save order', { variant: 'error' });
     } finally {
@@ -177,8 +236,15 @@ export const OrdersPage = () => {
   const handleOpenDialog = (order = null) => {
     if (order) {
       setEditingId(order.id);
+      setOrderItems((order.items || []).map((it) => ({
+        productId: it.product?.id ?? it.productId ?? '',
+        quantityBricks: it.quantityBricks,
+        quantityTrolleys: it.quantityTrolleys,
+        ratePerTrolley: it.ratePerTrolley,
+      })));
       reset(order);
     } else {
+      setOrderItems([]);
       reset();
       setEditingId(null);
     }
@@ -189,6 +255,7 @@ export const OrdersPage = () => {
     setOpenDialog(false);
     reset();
     setEditingId(null);
+    setOrderItems([]);
   };
 
   const handleViewOrder = (order) => {
@@ -209,11 +276,19 @@ export const OrdersPage = () => {
     setDeleteDialogOpen(true);
   };
 
-  const confirmDelete = () => {
-    setOrders(orders.filter((o) => o.id !== deletingId));
-    enqueueSnackbar('Order deleted successfully', { variant: 'success' });
-    setDeleteDialogOpen(false);
-    setDeletingId(null);
+  const confirmDelete = async () => {
+    try {
+      setLoading(true);
+      await orderApi.delete(deletingId);
+      enqueueSnackbar('Order deleted successfully', { variant: 'success' });
+      loadOrders();
+    } catch (error) {
+      enqueueSnackbar(error.response?.data?.message || 'Failed to delete order', { variant: 'error' });
+    } finally {
+      setLoading(false);
+      setDeleteDialogOpen(false);
+      setDeletingId(null);
+    }
   };
 
   const cancelDelete = () => {
@@ -222,10 +297,9 @@ export const OrdersPage = () => {
   };
 
   const columns = [
-    { field: 'orderCode', headerName: 'Order #', width: 120, getRowId: (row) => row.id },
+    { field: 'orderNumber', headerName: 'Order #', width: 120, getRowId: (row) => row.id },
     { field: 'customerName', headerName: 'Customer', width: 150, getRowId: (row) => row.id },
     { field: 'orderDate', headerName: 'Order Date', width: 120, getRowId: (row) => row.id },
-    { field: 'deliveryDate', headerName: 'Delivery Date', width: 130, getRowId: (row) => row.id },
     {
       field: 'totalAmount',
       headerName: 'Amount',
@@ -314,7 +388,10 @@ export const OrdersPage = () => {
           fullWidth
           placeholder="Search orders by order code or customer name..."
           value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setPaginationModel((m) => ({ ...m, page: 0 }));
+          }}
           InputProps={{
             startAdornment: <SearchIcon sx={{ mr: 1, color: theme.palette.text.secondary }} />,
           }}
@@ -327,8 +404,10 @@ export const OrdersPage = () => {
         <DataGrid
           rows={orders}
           columns={columns}
+          paginationMode="server"
           paginationModel={paginationModel}
           onPaginationModelChange={setPaginationModel}
+          rowCount={totalRows}
           pageSizeOptions={[5, 10, 25]}
           loading={loading}
           disableColumnMenu
@@ -349,14 +428,14 @@ export const OrdersPage = () => {
         <DialogTitle>{editingId ? 'Edit Order' : 'Create New Order'}</DialogTitle>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
           <Controller
-            name="orderCode"
+            name="orderNumber"
             control={control}
             render={({ field }) => (
               <TextField
                 {...field}
-                label="Order Code"
-                error={!!errors.orderCode}
-                helperText={errors.orderCode?.message}
+                label="Order Number"
+                error={!!errors.orderNumber}
+                helperText={errors.orderNumber?.message}
                 disabled={!!editingId}
               />
             )}
@@ -400,38 +479,21 @@ export const OrdersPage = () => {
                 )}
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
-              <Controller
-                name="deliveryDate"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    label="Delivery Date"
-                    type="date"
-                    fullWidth
-                    InputLabelProps={{ shrink: true }}
-                    error={!!errors.deliveryDate}
-                    helperText={errors.deliveryDate?.message}
-                  />
-                )}
-              />
-            </Grid>
           </Grid>
 
-          <Controller
-            name="totalAmount"
-            control={control}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Total Amount"
-                type="number"
-                error={!!errors.totalAmount}
-                helperText={errors.totalAmount?.message}
-              />
-            )}
-          />
+          {/* Computed Total Amount (read-only) */}
+          <Box sx={{ mb: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: theme.palette.text.secondary }}>
+              Total Amount
+            </Typography>
+            <Typography variant="h6" sx={{ fontWeight: 700, color: theme.palette.primary.main }}>
+              ₹{orderItems.reduce((sum, it) => {
+                const qty = Number(it.quantityBricks) || 0;
+                const rate = Number(it.ratePerTrolley) || 0;
+                return sum + qty * (rate / 1500);
+              }, 0).toLocaleString('en-IN')}
+            </Typography>
+          </Box>
 
           <Controller
             name="status"
@@ -454,19 +516,105 @@ export const OrdersPage = () => {
           />
 
           <Controller
-            name="notes"
+            name="remarks"
             control={control}
             render={({ field }) => (
               <TextField
                 {...field}
-                label="Notes"
+                label="Remarks"
                 multiline
                 rows={3}
-                error={!!errors.notes}
-                helperText={errors.notes?.message}
+                error={!!errors.remarks}
+                helperText={errors.remarks?.message}
               />
             )}
           />
+
+          <Box sx={{ mt: 1 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                Order Items ({orderItems.length}){editingId ? ' (read-only)' : ''}
+              </Typography>
+              {!editingId && (
+                <Button size="small" startIcon={<AddIcon />} onClick={addOrderItemRow} disabled={!products.length}>
+                  Add Item
+                </Button>
+              )}
+            </Box>
+            {orderItems.length === 0 && (
+              <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
+                {editingId
+                  ? 'This order has no line items.'
+                  : 'Optional — add line items so the order total is computed from product rates.'}
+              </Typography>
+            )}
+            {orderItems.map((it, idx) => (
+              <Grid key={idx} container spacing={1} sx={{ mb: 1, alignItems: 'center' }}>
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    select
+                    size="small"
+                    label="Product"
+                    fullWidth
+                    disabled={!!editingId}
+                    value={it.productId}
+                    onChange={(e) => updateOrderItemRow(idx, 'productId', e.target.value)}
+                  >
+                    {products.map((pr) => (
+                      <MenuItem key={pr.id} value={pr.id}>{pr.name}</MenuItem>
+                    ))}
+                  </TextField>
+                </Grid>
+                <Grid item xs={5} sm={2.5}>
+                  <TextField
+                    size="small"
+                    label="Bricks"
+                    type="number"
+                    fullWidth
+                    disabled={!!editingId}
+                    value={it.quantityBricks}
+                    onChange={(e) => updateOrderItemRow(idx, 'quantityBricks', e.target.value)}
+                  />
+                </Grid>
+                <Grid item xs={5} sm={2.5}>
+                  <TextField
+                    size="small"
+                    label="Rate/Trolley"
+                    type="number"
+                    fullWidth
+                    disabled={!!editingId}
+                    value={it.ratePerTrolley}
+                    onChange={(e) => updateOrderItemRow(idx, 'ratePerTrolley', e.target.value)}
+                  />
+                </Grid>
+                <Grid item xs={5} sm={2.5}>
+                  <TextField
+                    size="small"
+                    label="Trolleys"
+                    type="number"
+                    fullWidth
+                    disabled={!!editingId}
+                    value={it.quantityTrolleys}
+                    onChange={(e) => updateOrderItemRow(idx, 'quantityTrolleys', e.target.value)}
+                  />
+                </Grid>
+                {!editingId && (
+                  <>
+                    <Grid item xs={7} sm={0.5} sx={{ display: { xs: 'block', sm: 'none' }, justifyContent: 'flex-end' }}>
+                      <IconButton size="small" color="error" onClick={() => removeOrderItemRow(idx)}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Grid>
+                    <Grid item xs={0} sm={0.5} sx={{ display: { xs: 'none', sm: 'flex' }, justifyContent: 'flex-end', alignItems: 'center' }}>
+                      <IconButton size="small" color="error" onClick={() => removeOrderItemRow(idx)}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Grid>
+                  </>
+                )}
+              </Grid>
+            ))}
+          </Box>
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={handleCloseDialog}>Cancel</Button>
@@ -488,10 +636,10 @@ export const OrdersPage = () => {
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
                 <Typography variant="caption" sx={{ color: theme.palette.text.secondary }}>
-                  Order Code
+                  Order Number
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {selectedOrder.orderCode}
+                  {selectedOrder.orderNumber}
                 </Typography>
               </Grid>
               <Grid item xs={12} sm={6}>
@@ -512,10 +660,10 @@ export const OrdersPage = () => {
               </Grid>
               <Grid item xs={12} sm={6}>
                 <Typography variant="caption" sx={{ color: theme.palette.text.secondary }}>
-                  Delivery Date
+                  Remarks
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {selectedOrder.deliveryDate}
+                  {selectedOrder.remarks || '—'}
                 </Typography>
               </Grid>
               <Grid item xs={12} sm={6}>

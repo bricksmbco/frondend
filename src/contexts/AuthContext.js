@@ -15,7 +15,19 @@ export const AuthProvider = ({ children }) => {
       if (token) {
         try {
           const response = await authApi.getCurrentUser();
-          setUser(response.data.data);
+          // /auth/me returns { userId, employeeName, ... } — normalize to the
+          // same shape as login ({ id, name, ... }) so user.id works after a
+          // refresh, not just right after logging in.
+          const d = response.data.data;
+          setUser({
+            id: d.userId,
+            username: d.username,
+            name: d.employeeName,
+            employeeId: d.employeeId,
+            employeeCode: d.employeeCode,
+            roles: d.roles,
+            entitlements: d.entitlements,
+          });
           setError(null);
         } catch (err) {
           localStorage.removeItem('authToken');

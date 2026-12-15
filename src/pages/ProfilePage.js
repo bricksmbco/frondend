@@ -22,6 +22,7 @@ import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
+import { userApi } from '../services/api';
 
 const profileSchema = yup.object({
   name: yup.string().required('Name is required').max(200),
@@ -99,12 +100,17 @@ export const ProfilePage = () => {
   const onPasswordSubmit = async (data) => {
     try {
       setLoading(true);
-      // API call would go here
+      await userApi.changePassword(user.id, {
+        currentPassword: data.currentPassword,
+        newPassword: data.newPassword,
+      });
       enqueueSnackbar('Password changed successfully', { variant: 'success' });
       setShowPasswordForm(false);
       resetPassword();
     } catch (error) {
-      enqueueSnackbar('Failed to change password', { variant: 'error' });
+      const message =
+        error.response?.data?.message || 'Failed to change password';
+      enqueueSnackbar(message, { variant: 'error' });
     } finally {
       setLoading(false);
     }

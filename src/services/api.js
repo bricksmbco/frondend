@@ -56,7 +56,7 @@ export const employeeApi = {
 // User Account APIs (login credentials, tied 1:1 to an employee)
 export const userApi = {
   create: (data) => api.post('/users', data),
-  getAll: () => api.get('/users'),
+  getAll: (page = 0, size = 20) => api.get('/users', { params: { page, size } }),
   getById: (id) => api.get(`/users/${id}`),
   enable: (id) => api.patch(`/users/${id}/enable`),
   disable: (id) => api.patch(`/users/${id}/disable`),
@@ -67,7 +67,7 @@ export const userApi = {
 // Role APIs (bundles of entitlements)
 export const roleApi = {
   create: (data) => api.post('/roles', data),
-  getAll: () => api.get('/roles'),
+  getAll: (page = 0, size = 20) => api.get('/roles', { params: { page, size } }),
   getById: (id) => api.get(`/roles/${id}`),
   update: (id, data) => api.put(`/roles/${id}`, data),
   assignEntitlements: (id, entitlementCodes) =>
@@ -131,11 +131,12 @@ export const productApi = {
 // Order APIs
 export const orderApi = {
   create: (data) => api.post('/orders', data),
-  getAll: (page = 0, size = 20) =>
-    api.get('/orders', { params: { page, size } }),
+  getAll: (page = 0, size = 20, search = '') =>
+    api.get('/orders', { params: { page, size, search } }),
   getById: (id) => api.get(`/orders/${id}`),
   updateStatus: (id, status) =>
     api.patch(`/orders/${id}/status`, null, { params: { status } }),
+  delete: (id) => api.delete(`/orders/${id}`),
 };
 
 // Payment APIs
@@ -153,15 +154,61 @@ export const paymentApi = {
 
 // Inventory APIs
 export const inventoryApi = {
-  getStock: () => api.get('/inventory'),
+  getAll: (page = 0, size = 20, search = '') =>
+    api.get('/inventory/stocks', { params: { page, size, search } }),
+  getStock: () => api.get('/inventory/stocks'),
   getTransactions: (page = 0, size = 20) =>
     api.get('/inventory/transactions', { params: { page, size } }),
+  getLocations: () => api.get('/inventory/locations'),
+  adjustStock: (productId, locationId, quantityDelta, reason = '') =>
+    api.put(`/inventory/stocks/${productId}/location/${locationId}/adjust`, null, {
+      params: { quantityDelta, reason }
+    }),
+  addStock: (productId, locationId, quantityBricks, notes = 'Initial stock') =>
+    api.post(`/inventory/stocks/${productId}/location/${locationId}`, null, {
+      params: { quantityBricks, notes }
+    }),
+  update: (id, data) => api.put(`/inventory/stocks/${id}`, data),
+  create: (data) => api.post('/inventory/stocks', data),
+  delete: (id) => api.delete(`/inventory/stocks/${id}`),
 };
 
 // Production APIs
 export const productionApi = {
   createBatch: (data) => api.post('/production/batches', data),
   getBatchById: (id) => api.get(`/production/batches/${id}`),
+  getAll: (page = 0, size = 20) =>
+    api.get('/production/batches', { params: { page, size } }),
+  updateStatus: (id, status) =>
+    api.patch(`/production/batches/${id}/status`, null, { params: { status } }),
+  updateStage: (id, stage) =>
+    api.patch(`/production/batches/${id}/stage`, null, { params: { stage } }),
+
+  // Production Output APIs
+  recordOutput: (batchId, data) => api.post(`/production/batches/${batchId}/output`, data),
+  recordOutputWithLocation: (batchId, data) => api.post(`/production/batches/${batchId}/output/location`, data),
+  completeBatchAndMoveToInventory: (batchId, data) => api.post(`/production/batches/${batchId}/complete-and-move`, data),
+  getOutputs: (page = 0, size = 20) => api.get('/production/batches/outputs', { params: { page, size } }),
+  getOutputsByBatch: (batchId) => api.get(`/production/batches/${batchId}/outputs`),
+};
+
+// Vehicle APIs
+export const vehicleApi = {
+  getAll: (page = 0, size = 20) =>
+    api.get('/vehicles', { params: { page, size } }),
+  getById: (id) => api.get(`/vehicles/${id}`),
+};
+
+// Driver APIs
+export const driverApi = {
+  getAll: (page = 0, size = 20, search = '') =>
+    api.get('/drivers', { params: { page, size, search } }),
+  listActive: () => api.get('/drivers/active'),
+  eligibleForVehicle: (id) => api.get(`/drivers/${id}/active`),
+  getById: (id) => api.get(`/drivers/${id}`),
+  create: (data) => api.post('/drivers', data),
+  update: (id, data) => api.put(`/drivers/${id}`, data),
+  delete: (id) => api.delete(`/drivers/${id}`),
 };
 
 // Dispatch APIs
@@ -169,6 +216,15 @@ export const dispatchApi = {
   create: (data) => api.post('/dispatches', data),
   getAll: (page = 0, size = 20) =>
     api.get('/dispatches', { params: { page, size } }),
+  getById: (id) => api.get(`/dispatches/${id}`),
+  updateStatus: (id, status, vehicleId) =>
+    api.patch(`/dispatches/${id}/status`, { status, ...(vehicleId ? { vehicleId } : {}) }),
+  delete: (id) => api.delete(`/dispatches/${id}`),
+  // Server-side KPI stats (authoritative; not limited to the current page)
+  countByStatus: (status) =>
+    api.get('/dispatches/stats/count-by-status', { params: { status } }),
+  totalDeliveredBricks: (startDate) =>
+    api.get('/dispatches/stats/delivered-bricks', { params: { startDate } }),
 };
 
 // Coal APIs
