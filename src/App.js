@@ -28,6 +28,8 @@ import BackupPage from './pages/BackupPage';
 import CapitalPage from './pages/CapitalPage';
 import UsersPage from './pages/UsersPage';
 import RolesPage from './pages/RolesPage';
+import VehiclesPage from './pages/VehiclesPage';
+import DriversPage from './pages/DriversPage';
 
 // Protected Route Component
 const ProtectedRoute = ({ children }) => {
@@ -180,6 +182,26 @@ const AppRoutes = () => {
           <ProtectedRoute>
             <Layout>
               <DispatchPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/vehicles"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <VehiclesPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/drivers"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <DriversPage />
             </Layout>
           </ProtectedRoute>
         }

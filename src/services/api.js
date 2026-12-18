@@ -154,6 +154,8 @@ export const paymentApi = {
 // Inventory APIs
 export const inventoryApi = {
   getStock: () => api.get('/inventory'),
+  getStocks: (page = 0, size = 20) =>
+    api.get('/inventory/stocks', { params: { page, size } }),
   getTransactions: (page = 0, size = 20) =>
     api.get('/inventory/transactions', { params: { page, size } }),
 };
@@ -169,6 +171,47 @@ export const dispatchApi = {
   create: (data) => api.post('/dispatches', data),
   getAll: (page = 0, size = 20) =>
     api.get('/dispatches', { params: { page, size } }),
+  getById: (id) => api.get(`/dispatches/${id}`),
+  updateStatus: (id, status, vehicleId = null) =>
+    api.patch(`/dispatches/${id}/status`, { status, vehicleId }),
+  delete: (id) => api.delete(`/dispatches/${id}`),
+  countByStatus: (status) =>
+    api.get('/dispatches/stats/count-by-status', { params: { status } }),
+  totalDeliveredBricksSince: (startDate) =>
+    api.get('/dispatches/stats/delivered-bricks', { params: { startDate } }),
+};
+
+// Driver APIs
+export const driverApi = {
+  create: (data) => api.post('/drivers', data),
+  getAll: (page = 0, size = 20) =>
+    api.get('/drivers', { params: { page, size } }),
+  getActive: () => api.get('/drivers/active'),
+  getById: (id) => api.get(`/drivers/${id}`),
+  update: (id, data) => api.put(`/drivers/${id}`, data),
+  delete: (id) => api.delete(`/drivers/${id}`),
+};
+
+// Vehicle APIs (with nested expense endpoints)
+export const vehicleApi = {
+  create: (data) => api.post('/vehicles', data),
+  getAll: (page = 0, size = 20) =>
+    api.get('/vehicles', { params: { page, size } }),
+  getById: (id) => api.get(`/vehicles/${id}`),
+  update: (id, data) => api.put(`/vehicles/${id}`, data),
+  delete: (id) => api.delete(`/vehicles/${id}`),
+  getExpenses: (vehicleId, page = 0, size = 20) =>
+    api.get(`/vehicles/${vehicleId}/expenses`, { params: { page, size } }),
+  searchExpenses: (vehicleId, params = {}) =>
+    api.get(`/vehicles/${vehicleId}/expenses/search`, { params }),
+  createExpense: (vehicleId, data) =>
+    api.post(`/vehicles/${vehicleId}/expenses`, data),
+  getExpense: (id) => api.get(`/vehicles/expenses/${id}`),
+  deleteExpense: (id) => api.delete(`/vehicles/expenses/${id}`),
+  getExpenseSummary: (vehicleId, from, to) =>
+    api.get(`/vehicles/${vehicleId}/expenses/summary`, {
+      params: { from, to },
+    }),
 };
 
 // Coal APIs

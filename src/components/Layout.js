@@ -29,6 +29,8 @@ import {
   Settings as SettingsIcon,
   AccountCircle as ProfileIcon,
   DirectionsCar as CoalIcon,
+  DirectionsBus as VehicleIcon,
+  People as DriverIcon,
   Receipt as ExpenseIcon,
   Home as RentIcon,
   Backup as BackupIcon,
@@ -59,6 +61,8 @@ const menuItems = [
   { label: 'Payments', icon: <PaymentIcon />, path: '/payments', entitlement: 'PAYMENT_VIEW' },
   { label: 'Capital Investment', icon: <MoneyIcon />, path: '/capital', entitlement: 'PAYMENT_VIEW' },
   { label: 'Dispatch', icon: <DispatchIcon />, path: '/dispatch', entitlement: 'DISPATCH_VIEW' },
+  { label: 'Vehicles', icon: <VehicleIcon />, path: '/vehicles', entitlement: 'VEHICLE_VIEW' },
+  { label: 'Drivers', icon: <DriverIcon />, path: '/drivers', entitlement: 'DRIVER_VIEW' },
   { label: 'Reports', icon: <SettingsIcon />, path: '/reports', entitlement: 'REPORT_VIEW' },
   { label: 'Backup & Restore', icon: <BackupIcon />, path: '/backup', entitlement: 'DB_BACKUP' },
 ];
