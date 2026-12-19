@@ -27,6 +27,7 @@ import { DataGrid } from '@mui/x-data-grid';
 import {
   Add as AddIcon,
   Delete as DeleteIcon,
+  LocalShipping as DispatchIcon,
   Visibility as ViewIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
@@ -471,6 +472,7 @@ export const DispatchPage = () => {
             <Tooltip title="View details">
               <IconButton
                 size="small"
+                color="primary"
                 onClick={(e) => {
                   e.stopPropagation();
                   setViewDispatch(d);
@@ -522,9 +524,12 @@ export const DispatchPage = () => {
       {/* Page Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Dispatch
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <DispatchIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Dispatch
+            </Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
             Plan dispatches against orders — vehicle and driver are picked from registered records
           </Typography>
@@ -545,7 +550,7 @@ export const DispatchPage = () => {
         <Grid item xs={6} sm={6} md={3}>
           <Card>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Planned
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700 }}>
@@ -557,7 +562,7 @@ export const DispatchPage = () => {
         <Grid item xs={6} sm={6} md={3}>
           <Card sx={{ border: `2px solid ${theme.palette.warning.main}` }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Loading
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.warning.main }}>
@@ -569,7 +574,7 @@ export const DispatchPage = () => {
         <Grid item xs={6} sm={6} md={3}>
           <Card sx={{ border: `2px solid ${theme.palette.info.main}` }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 In Transit
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.info.main }}>
@@ -581,7 +586,7 @@ export const DispatchPage = () => {
         <Grid item xs={6} sm={6} md={3}>
           <Card sx={{ border: `2px solid ${theme.palette.success.main}` }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Bricks Delivered (YTD)
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.success.main }}>

@@ -136,7 +136,7 @@ export const Layout = ({ children }) => {
               }}
             />
             <Box>
-              <Box sx={{ fontSize: '1.25rem', fontWeight: 700, color: '#fff' }}>
+              <Box sx={{ fontSize: '1.25rem', fontWeight: 700, color: theme.palette.primary.contrastText }}>
                 Brick Kiln
               </Box>
               <Box sx={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.7)' }}>
@@ -245,7 +245,12 @@ export const Layout = ({ children }) => {
               <ListItemIcon
                 sx={{
                   minWidth: 40,
-                  color: 'inherit',
+                  color: location.pathname.startsWith(item.path)
+                    ? theme.palette.secondary.light
+                    : 'rgba(255,255,255,0.9)',
+                  '&:hover': {
+                    color: 'rgba(255,255,255,1)',
+                  },
                 }}
               >
                 {item.icon}

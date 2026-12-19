@@ -21,11 +21,14 @@ import {
   Alert,
   Stack,
   IconButton,
+  Chip,
 } from '@mui/material';
 import {
   GetApp as DownloadIcon,
   RestartAlt as RestoreIcon,
   Refresh as RefreshIcon,
+  Backup as BackupIcon,
+  Security as SecurityIcon,
 } from '@mui/icons-material';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
@@ -149,16 +152,19 @@ export const BackupPage = () => {
       {/* Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Database Backup & Restore
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+            <BackupIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0 }}>
+              Database Backup & Restore
+            </Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
             Admin-only: Create backups and restore from SQL files
           </Typography>
         </Box>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
           <Button
-            variant="contained"
+            variant="outlined"
             startIcon={<RefreshIcon />}
             onClick={loadBackups}
             disabled={loading}
@@ -168,7 +174,7 @@ export const BackupPage = () => {
           </Button>
           <Button
             variant="contained"
-            startIcon={loading ? <CircularProgress size={20} color="inherit" /> : null}
+            startIcon={loading ? <CircularProgress size={20} color="inherit" /> : <BackupIcon fontSize="small" />}
             onClick={handleCreateBackup}
             disabled={loading}
             sx={{ whiteSpace: 'nowrap' }}
@@ -179,16 +185,19 @@ export const BackupPage = () => {
       </Box>
 
       {/* Info Alert */}
-      <Paper sx={{ mb: 3, p: 2, bgcolor: theme.palette.info.light + '15' }}>
-        <Typography variant="body2" sx={{ color: theme.palette.info.dark }}>
-          ℹ️ <strong>Backup includes:</strong> Full schema (CREATE TABLE IF NOT EXISTS), all indexes, sequence values, and all data rows.
-          Restore is transactional — it either succeeds completely or rolls back on any error.
-          Works on both empty and existing databases.
-        </Typography>
+      <Paper sx={{ mb: 3, p: 2, bgcolor: theme.palette.info.light + '15', borderRadius: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+          <SecurityIcon sx={{ fontSize: '1.2rem', color: theme.palette.info.main, mt: 0.2 }} />
+          <Typography variant="body2" sx={{ color: theme.palette.info.dark }}>
+            <strong>Backup includes:</strong> Full schema (CREATE TABLE IF NOT EXISTS), all indexes, sequence values, and all data rows.
+            Restore is transactional — it either succeeds completely or rolls back on any error.
+            Works on both empty and existing databases.
+          </Typography>
+        </Box>
       </Paper>
 
       {/* Backups Table */}
-      <Paper sx={{ width: '100%', overflow: 'hidden' }}>
+      <Paper sx={{ width: '100%', overflow: 'hidden', borderRadius: 2 }}>
         <TableContainer sx={{ maxHeight: 400 }}>
           <Table stickyHeader>
             <TableHead>
@@ -225,25 +234,27 @@ export const BackupPage = () => {
                     <TableCell>{new Date(backup.modified).toLocaleString()}</TableCell>
                     <TableCell align="right">
                       <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-                        <IconButton
-                          size="small"
-                          onClick={() => handleDownload(backup.filename)}
-                          title="Download"
-                          color="primary"
-                        >
-                          <DownloadIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton
-                          size="small"
-                          onClick={() => {
-                            setRestoreFilename(backup.filename);
-                            setConfirmDialogOpen(true);
-                          }}
-                          title="Restore from this backup"
-                          color="error"
-                        >
-                          <RestoreIcon fontSize="small" />
-                        </IconButton>
+                        <Tooltip title="Download">
+                          <IconButton
+                            size="small"
+                            onClick={() => handleDownload(backup.filename)}
+                            color="primary"
+                          >
+                            <DownloadIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Restore from this backup">
+                          <IconButton
+                            size="small"
+                            onClick={() => {
+                              setRestoreFilename(backup.filename);
+                              setConfirmDialogOpen(true);
+                            }}
+                            color="error"
+                          >
+                            <RestoreIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                       </Box>
                     </TableCell>
                   </TableRow>
@@ -257,7 +268,10 @@ export const BackupPage = () => {
       {/* Restore Dialog */}
       <Dialog open={confirmDialogOpen} onClose={handleCloseRestore} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ fontWeight: 700, color: 'error.main' }}>
-          Restore Database
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <RestoreIcon sx={{ color: 'error.main' }} />
+            Restore Database
+          </Box>
         </DialogTitle>
         <DialogContent>
           <Alert severity="warning" sx={{ mb: 2 }}>

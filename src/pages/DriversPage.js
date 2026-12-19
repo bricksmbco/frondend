@@ -27,6 +27,7 @@ import {
   Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
+  People as PeopleIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -247,6 +248,7 @@ export const DriversPage = () => {
           <Tooltip title="Edit">
             <IconButton
               size="small"
+              color="primary"
               onClick={(e) => {
                 e.stopPropagation();
                 handleOpenDialog(params.row);
@@ -278,9 +280,12 @@ export const DriversPage = () => {
     <Container maxWidth="xl" sx={{ py: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Drivers
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+            <PeopleIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0 }}>
+              Drivers
+            </Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
             Manage drivers and which vehicles they can operate
           </Typography>

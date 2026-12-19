@@ -278,14 +278,14 @@ export const CoalPage = () => {
     { field: 'purchaseNumber', headerName: 'Purchase No.', width: 140,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <DocIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+          <DocIcon sx={{ fontSize: 16, color: theme.palette.text.secondary }} />
           <Typography variant="body2" sx={{ fontWeight: 500 }}>{params.value}</Typography>
         </Box>
       ) },
     { field: 'supplierName', headerName: 'Supplier', width: 140,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <PersonIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+          <PersonIcon sx={{ fontSize: 16, color: theme.palette.text.secondary }} />
           <Typography variant="body2">{params.value}</Typography>
         </Box>
       ) },
@@ -301,10 +301,10 @@ export const CoalPage = () => {
       valueFormatter: (params) => params.value ? `₹${Number(params.value)?.toLocaleString() ?? ''}` : '-',
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-          <Typography variant="body2" sx={{ color: params.value ? 'success.main' : 'text.secondary' }}>
+          <Typography variant="body2" sx={{ color: params.value ? theme.palette.success.main : theme.palette.text.secondary }}>
             {params.value ? `₹${Number(params.value)?.toLocaleString() ?? ''}` : '-'}
           </Typography>
-          <TrendingUpIcon sx={{ fontSize: 14, color: params.value ? 'success.main' : 'text.secondary' }} />
+          <TrendingUpIcon sx={{ fontSize: 14, color: params.value ? theme.palette.success.main : theme.palette.text.secondary }} />
         </Box>
       ),
     },
@@ -316,11 +316,11 @@ export const CoalPage = () => {
       valueFormatter: (params) => params.value ? `₹${Number(params.value)?.toLocaleString() ?? ''}` : '-',
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-          <Typography variant="body2" sx={{ color: params.value > 0 ? 'error.main' : 'success.main' }}>
+          <Typography variant="body2" sx={{ color: params.value > 0 ? theme.palette.error.main : theme.palette.success.main }}>
             {params.value ? `₹${Number(params.value)?.toLocaleString() ?? ''}` : 'Paid'}
           </Typography>
           {params.value > 0 && (
-            <TrendingDownIcon sx={{ fontSize: 14, color: 'error.main' }} />
+            <TrendingDownIcon sx={{ fontSize: 14, color: theme.palette.error.main }} />
           )}
         </Box>
       ),
@@ -362,13 +362,16 @@ export const CoalPage = () => {
     <Container maxWidth="xl" sx={{ py: 3 }}>
       {/* ── Page Header ── */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.25 }}>
-            Coal Management
-          </Typography>
-          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            Track purchases, consumption, and inventory stock
-          </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <InventoryIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+          <Box>
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.25 }}>
+              Coal Management
+            </Typography>
+            <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
+              Track purchases, consumption, and inventory stock
+            </Typography>
+          </Box>
         </Box>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Button
@@ -422,10 +425,10 @@ export const CoalPage = () => {
                 <InventoryIcon />
               </Box>
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.25 }}>
+                <Typography variant="body2" sx={{ color: theme.palette.text.secondary, mb: 0.25 }}>
                   Opening Stock
                 </Typography>
-                <Typography variant="h6" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                <Typography variant="h6" sx={{ fontWeight: 700, color: theme.palette.text.primary }}>
                   {Number(stock.openingStockTons)?.toFixed(2)} t
                 </Typography>
               </Box>
@@ -460,14 +463,14 @@ export const CoalPage = () => {
                 <TruckIcon />
               </Box>
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.25 }}>
+                <Typography variant="body2" sx={{ color: theme.palette.text.secondary, mb: 0.25 }}>
                   Total Purchased
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <Typography variant="h6" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                  <Typography variant="h6" sx={{ fontWeight: 700, color: theme.palette.text.primary }}>
                     {Number(stock.totalPurchasedTons)?.toFixed(2)} t
                   </Typography>
-                  <TrendingUpIcon sx={{ fontSize: 16, color: 'success.main' }} />
+                  <TrendingUpIcon sx={{ fontSize: 16, color: theme.palette.success.main }} />
                 </Box>
               </Box>
             </Paper>
@@ -501,14 +504,14 @@ export const CoalPage = () => {
                 <FactoryIcon />
               </Box>
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.25 }}>
+                <Typography variant="body2" sx={{ color: theme.palette.text.secondary, mb: 0.25 }}>
                   Total Consumed
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <Typography variant="h6" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                  <Typography variant="h6" sx={{ fontWeight: 700, color: theme.palette.text.primary }}>
                     {Number(stock.totalConsumedTons)?.toFixed(2)} t
                   </Typography>
-                  <TrendingDownIcon sx={{ fontSize: 16, color: 'error.main' }} />
+                  <TrendingDownIcon sx={{ fontSize: 16, color: theme.palette.error.main }} />
                 </Box>
               </Box>
             </Paper>
@@ -542,10 +545,10 @@ export const CoalPage = () => {
                 <WalletIcon />
               </Box>
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.25 }}>
+                <Typography variant="body2" sx={{ color: theme.palette.text.secondary, mb: 0.25 }}>
                   Closing Stock
                 </Typography>
-                <Typography variant="h6" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                <Typography variant="h6" sx={{ fontWeight: 700, color: theme.palette.text.primary }}>
                   {Number(stock.closingStockTons)?.toFixed(2)} t
                 </Typography>
               </Box>
@@ -577,7 +580,7 @@ export const CoalPage = () => {
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             InputProps={{
-              startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+              startAdornment: <SearchIcon sx={{ mr: 1, color: theme.palette.text.secondary }} />,
             }}
             size="small"
           />
@@ -627,7 +630,7 @@ export const CoalPage = () => {
         PaperProps={{ sx: { borderRadius: 2 } }}>
         <DialogTitle sx={{ pb: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
           <Box sx={{ width: 32, height: 32, borderRadius: '50%', bgcolor: 'primary.light', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <TruckIcon sx={{ color: '#fff', fontSize: 18 }} />
+            <TruckIcon sx={{ color: theme.palette.common.white, fontSize: 18 }} />
           </Box>
           Add Coal Purchase
         </DialogTitle>
@@ -635,7 +638,7 @@ export const CoalPage = () => {
           <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Divider />
 
-            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: theme.palette.text.secondary, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
               Purchase Details
             </Typography>
 
@@ -666,7 +669,7 @@ export const CoalPage = () => {
             </Grid>
 
             <Divider />
-            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: theme.palette.text.secondary, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
               Cost Breakdown
             </Typography>
 
@@ -688,7 +691,7 @@ export const CoalPage = () => {
             </Grid>
 
             <Divider />
-            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: theme.palette.text.secondary, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
               Transport & Notes
             </Typography>
             <Grid container spacing={2}>
@@ -705,7 +708,7 @@ export const CoalPage = () => {
             </Grid>
 
             <Divider />
-            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: theme.palette.text.secondary, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 11 }}>
               Payment Details
             </Typography>
 
@@ -746,7 +749,7 @@ export const CoalPage = () => {
         PaperProps={{ sx: { borderRadius: 2 } }}>
         <DialogTitle sx={{ pb: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
           <Box sx={{ width: 32, height: 32, borderRadius: '50%', bgcolor: 'secondary.light', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <FactoryIcon sx={{ color: '#fff', fontSize: 18 }} />
+            <FactoryIcon sx={{ color: theme.palette.common.white, fontSize: 18 }} />
           </Box>
           Record Coal Consumption
         </DialogTitle>
@@ -799,13 +802,13 @@ export const CoalPage = () => {
         <DialogTitle sx={{ pb: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box sx={{ width: 32, height: 32, borderRadius: '50%', bgcolor: 'error.light', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <DeleteIcon sx={{ color: '#fff', fontSize: 18 }} />
+              <DeleteIcon sx={{ color: theme.palette.common.white, fontSize: 18 }} />
             </Box>
             Delete Purchase
           </Box>
         </DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
-          <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.7 }}>
+          <Typography variant="body2" sx={{ color: theme.palette.text.secondary, lineHeight: 1.7 }}>
             Are you sure you want to delete this coal purchase? This action cannot be undone and will adjust stock records.
           </Typography>
         </DialogContent>

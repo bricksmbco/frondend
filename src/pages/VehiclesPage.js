@@ -35,6 +35,7 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   Delete as DeleteSmallIcon,
+  DirectionsCar as VehicleIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -366,6 +367,7 @@ export const VehiclesPage = () => {
                 handleOpenDialog(params.row);
               }}
               disabled={!hasEntitlement('VEHICLE_UPDATE')}
+              color="primary"
             >
               <EditIcon fontSize="small" />
             </IconButton>
@@ -448,13 +450,16 @@ export const VehiclesPage = () => {
   return (
     <Container maxWidth="xl" sx={{ py: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Vehicles
-          </Typography>
-          <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
-            Register vehicles and track fuel, maintenance and other expenses
-          </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <VehicleIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+          <Box>
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Vehicles
+            </Typography>
+            <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
+              Register vehicles and track fuel, maintenance and other expenses
+            </Typography>
+          </Box>
         </Box>
         <Button
           variant="contained"

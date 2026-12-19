@@ -11,11 +11,22 @@ import {
   Divider,
   Switch,
   FormControlLabel,
+  Card,
+  CardContent,
+  IconButton,
+  Tooltip,
 } from '@mui/material';
 import {
   Save as SaveIcon,
   Lock as LockIcon,
   Notifications as NotificationIcon,
+  Person as PersonIcon,
+  Email as EmailIcon,
+  Phone as PhoneIcon,
+  Business as BusinessIcon,
+  Work as WorkIcon,
+  Settings as SettingsIcon,
+  Palette as PaletteIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -113,20 +124,60 @@ export const ProfilePage = () => {
   return (
     <Container maxWidth="md" sx={{ py: 3 }}>
       {/* Page Header */}
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-          Profile
-        </Typography>
-        <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
-          Manage your account information and preferences
-        </Typography>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 3, gap: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ width: 44, height: 44, borderRadius: 2, bgcolor: 'primary.main', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <PersonIcon sx={{ color: '#fff', fontSize: 24 }} />
+          </Box>
+          <Box>
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Profile
+            </Typography>
+            <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
+              Manage your account information and preferences
+            </Typography>
+          </Box>
+        </Box>
       </Box>
+
+      {/* KPI Cards */}
+      <Grid container spacing={2} sx={{ mb: 3 }}>
+        <Grid item xs={12} sm={6}>
+          <Card sx={{ boxShadow: 'none', border: `1px solid ${theme.palette.divider}`, borderRadius: 2 }}>
+            <CardContent sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
+              <Box sx={{ width: 44, height: 44, borderRadius: 1, bgcolor: 'primary.light', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <PersonIcon sx={{ color: 'primary.main' }} />
+              </Box>
+              <Box>
+                <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>{user?.name || '-'}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>Full Name</Typography>
+              </Box>
+            </CardContent>
+          </Card>
+        </Grid>
+        <Grid item xs={12} sm={6}>
+          <Card sx={{ boxShadow: 'none', border: `1px solid ${theme.palette.divider}`, borderRadius: 2 }}>
+            <CardContent sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
+              <Box sx={{ width: 44, height: 44, borderRadius: 1, bgcolor: 'success.light', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <EmailIcon sx={{ color: 'success.main' }} />
+              </Box>
+              <Box>
+                <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>{user?.email || '-'}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>Email Address</Typography>
+              </Box>
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
 
       {/* Profile Card */}
       <Paper sx={{ p: 3, mb: 3 }}>
-        <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>
-          Personal Information
-        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+          <SettingsIcon sx={{ color: 'primary.main' }} />
+          <Typography variant="h6" sx={{ fontWeight: 700 }}>
+            Personal Information
+          </Typography>
+        </Box>
         <form onSubmit={handleSubmit(onProfileSubmit)}>
           <Grid container spacing={2}>
             <Grid item xs={12} sm={6}>
@@ -140,6 +191,9 @@ export const ProfilePage = () => {
                     fullWidth
                     error={!!errors.name}
                     helperText={errors.name?.message}
+                    InputProps={{
+                      startAdornment: <PersonIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                    }}
                   />
                 )}
               />
@@ -156,6 +210,9 @@ export const ProfilePage = () => {
                     fullWidth
                     error={!!errors.email}
                     helperText={errors.email?.message}
+                    InputProps={{
+                      startAdornment: <EmailIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                    }}
                   />
                 )}
               />
@@ -171,6 +228,9 @@ export const ProfilePage = () => {
                     fullWidth
                     error={!!errors.mobile}
                     helperText={errors.mobile?.message}
+                    InputProps={{
+                      startAdornment: <PhoneIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                    }}
                   />
                 )}
               />
@@ -185,6 +245,9 @@ export const ProfilePage = () => {
                     label="Department"
                     fullWidth
                     disabled
+                    InputProps={{
+                      startAdornment: <BusinessIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                    }}
                   />
                 )}
               />
@@ -199,6 +262,9 @@ export const ProfilePage = () => {
                     label="Designation"
                     fullWidth
                     disabled
+                    InputProps={{
+                      startAdornment: <WorkIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                    }}
                   />
                 )}
               />
@@ -209,6 +275,8 @@ export const ProfilePage = () => {
                 startIcon={<SaveIcon />}
                 onClick={handleSubmit(onProfileSubmit)}
                 disabled={loading}
+                size="large"
+                sx={{ py: 1 }}
               >
                 Save Changes
               </Button>

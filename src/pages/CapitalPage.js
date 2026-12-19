@@ -29,6 +29,11 @@ import {
   Add as AddIcon,
   AttachMoney as MoneyIcon,
   Refresh as RefreshIcon,
+  Cancel as CancelIcon,
+  Edit as EditIcon,
+  Payments as PaymentIcon,
+  TrendingUp as TrendingUpIcon,
+  AccountBalance as AccountBalanceIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -285,23 +290,23 @@ export const CapitalPage = () => {
     {
       field: 'actions',
       headerName: 'Actions',
-      width: 150,
+      width: 180,
       sortable: false,
       renderCell: (params) => (
         <>
           <Tooltip title="Record Payment">
-            <IconButton size="small" onClick={() => { setSelectedInvestment(params.row); setOpenPaymentDialog(true); }}>
-              <MoneyIcon fontSize="small" />
+            <IconButton size="small" onClick={() => { setSelectedInvestment(params.row); setOpenPaymentDialog(true); }} color="primary">
+              <PaymentIcon fontSize="small" />
             </IconButton>
           </Tooltip>
           <Tooltip title="Edit">
-            <IconButton size="small" onClick={() => handleOpenDialog(params.row)}>
-              <RefreshIcon fontSize="small" />
+            <IconButton size="small" onClick={() => handleOpenDialog(params.row)} color="primary">
+              <EditIcon fontSize="small" />
             </IconButton>
           </Tooltip>
           <Tooltip title="Cancel">
-            <IconButton size="small" onClick={() => handleCancel(params.row.id)} sx={{ color: 'error.main' }}>
-              ✕
+            <IconButton size="small" onClick={() => handleCancel(params.row.id)} color="error">
+              <CancelIcon fontSize="small" />
             </IconButton>
           </Tooltip>
         </>
@@ -314,9 +319,12 @@ export const CapitalPage = () => {
       {/* Page Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Capital Investments
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+            <TrendingUpIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0 }}>
+              Capital Investments
+            </Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
             Track cash capital investments by year
           </Typography>
@@ -349,9 +357,12 @@ export const CapitalPage = () => {
           </FormControl>
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
-          <Card sx={{ border: `2px solid ${theme.palette.primary.main}` }}>
+          <Card sx={{ border: `2px solid ${theme.palette.primary.main}`, borderRadius: 2 }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>Total Investment</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                <AccountBalanceIcon sx={{ fontSize: '1.5rem', color: theme.palette.primary.main }} />
+                <Typography color="text.secondary" gutterBottom>Total Investment</Typography>
+              </Box>
               <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.primary.main }}>
                 ₹{summary.totalAmount?.toLocaleString() || '0'}
               </Typography>
@@ -359,9 +370,12 @@ export const CapitalPage = () => {
           </Card>
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
-          <Card sx={{ border: `2px solid ${theme.palette.success.main}` }}>
+          <Card sx={{ border: `2px solid ${theme.palette.success.main}`, borderRadius: 2 }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>Invested Amount</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                <TrendingUpIcon sx={{ fontSize: '1.5rem', color: theme.palette.success.main }} />
+                <Typography color="text.secondary" gutterBottom>Invested Amount</Typography>
+              </Box>
               <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.success.main }}>
                 ₹{summary.investedAmount?.toLocaleString() || '0'}
               </Typography>
@@ -369,9 +383,12 @@ export const CapitalPage = () => {
           </Card>
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
-          <Card sx={{ border: `2px solid ${theme.palette.warning.main}` }}>
+          <Card sx={{ border: `2px solid ${theme.palette.warning.main}`, borderRadius: 2 }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>Remaining</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                <TrendingUpIcon sx={{ fontSize: '1.5rem', color: theme.palette.warning.main, transform: 'scaleY(-1)' }} />
+                <Typography color="text.secondary" gutterBottom>Remaining</Typography>
+              </Box>
               <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.warning.main }}>
                 ₹{summary.remainingAmount?.toLocaleString() || '0'}
               </Typography>

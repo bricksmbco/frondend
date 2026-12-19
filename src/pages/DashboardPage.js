@@ -25,13 +25,14 @@ import {
 } from 'recharts';
 import {
   TrendingUp as TrendingUpIcon,
+  Dashboard as DashboardIcon,
   ShoppingCart as OrderIcon,
   LocalShipping as DispatchIcon,
   Inventory as InventoryIcon,
   AttachMoney as MoneyIcon,
 } from '@mui/icons-material';
 
-// Sample Dashboard Data
+// Sample Dashboard Data - Using theme-aware color palette
 const KPI_DATA = [
   {
     title: "Today's Sales",
@@ -39,7 +40,7 @@ const KPI_DATA = [
     change: '+12.5%',
     positive: true,
     icon: <OrderIcon />,
-    bgColor: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+    color: 'primary',
   },
   {
     title: 'Collection',
@@ -47,7 +48,7 @@ const KPI_DATA = [
     change: '+8.2%',
     positive: true,
     icon: <MoneyIcon />,
-    bgColor: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
+    color: 'success',
   },
   {
     title: 'Dispatch',
@@ -55,7 +56,7 @@ const KPI_DATA = [
     change: '+5.1%',
     positive: true,
     icon: <DispatchIcon />,
-    bgColor: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
+    color: 'info',
   },
   {
     title: 'Inventory Stock',
@@ -63,7 +64,7 @@ const KPI_DATA = [
     change: '-2.3%',
     positive: false,
     icon: <InventoryIcon />,
-    bgColor: 'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)',
+    color: 'warning',
   },
 ];
 
@@ -83,11 +84,19 @@ const QUALITY_DISTRIBUTION = [
   { name: 'Broken', value: 5, fill: '#ef4444' },
 ];
 
-const KPI_CARD = ({ title, value, change, positive, icon, bgColor }) => {
+const KPI_CARD = ({ title, value, change, positive, icon, color, theme }) => {
+  const palette = {
+    primary: { main: theme.palette.primary.main, light: theme.palette.primary.light, dark: theme.palette.primary.dark },
+    success: { main: theme.palette.success.main, light: theme.palette.success.light, dark: theme.palette.success.dark },
+    info: { main: theme.palette.info.main, light: theme.palette.info.light, dark: theme.palette.info.dark },
+    warning: { main: theme.palette.warning.main, light: theme.palette.warning.light, dark: theme.palette.warning.dark },
+  };
+  const c = palette[color] || palette.primary;
+
   return (
     <Card
       sx={{
-        background: bgColor,
+        background: `linear-gradient(135deg, ${c.light} 0%, ${c.main} 100%)`,
         color: '#fff',
         position: 'relative',
         overflow: 'hidden',
@@ -131,14 +140,14 @@ const KPI_CARD = ({ title, value, change, positive, icon, bgColor }) => {
               fontSize: '1rem',
               mr: 0.5,
               transform: positive ? 'none' : 'scaleY(-1)',
-              color: positive ? '#10b981' : '#ef4444',
+              color: positive ? theme.palette.success.main : theme.palette.error.main,
             }}
           />
           <Typography
             variant="caption"
             sx={{
               fontWeight: 600,
-              color: positive ? '#10b981' : '#ef4444',
+              color: positive ? theme.palette.success.main : theme.palette.error.main,
             }}
           >
             {change} from last month
@@ -163,12 +172,17 @@ export const DashboardPage = () => {
     <Container maxWidth="xl" sx={{ py: 3 }}>
       {/* Page Header */}
       <Box sx={{ mb: 4 }}>
-        <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-          Dashboard
-        </Typography>
-        <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
-          Welcome back! Here's what's happening with your brick business today.
-        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <DashboardIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+          <Box>
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Dashboard
+            </Typography>
+            <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
+              Welcome back! Here's what's happening with your brick business today.
+            </Typography>
+          </Box>
+        </Box>
       </Box>
 
       {/* KPI Cards */}
@@ -178,7 +192,7 @@ export const DashboardPage = () => {
             {loading ? (
               <Skeleton variant="rectangular" height={180} sx={{ borderRadius: 2 }} />
             ) : (
-              <KPI_CARD {...kpi} />
+              <KPI_CARD {...kpi} theme={theme} />
             )}
           </Grid>
         ))}

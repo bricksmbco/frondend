@@ -38,6 +38,19 @@ export const theme = createTheme({
       default: '#f3f4f6',
       paper: '#ffffff',
     },
+    text: {
+      primary: '#111827',
+      secondary: '#6b7280',
+      disabled: '#9ca3af',
+    },
+    divider: '#e5e7eb',
+    action: {
+      active: '#111827',
+      hover: 'rgba(17, 24, 39, 0.08)',
+      selected: 'rgba(17, 24, 39, 0.16)',
+      disabled: '#9ca3af',
+      disabledBackground: 'rgba(17, 24, 39, 0.12)',
+    },
   },
   typography: {
     fontFamily: '"Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", sans-serif',
@@ -120,7 +133,57 @@ export const theme = createTheme({
         },
       },
     },
+    MuiIcon: {
+      defaultProps: {
+        // Centralized icon color tokens. Consume via sx={{ color: 'icon.<token>' }}.
+        // Example: sx={{ color: 'text.secondary' }} renders this.secondary below.
+      },
+      styleOverrides: {
+        root: {
+          '&:hover': {
+            backgroundColor: (theme) => theme.palette.action.hover,
+          },
+          '&.Mui-disabled': {
+            color: (theme) => theme.palette.action.disabled,
+          },
+        },
+      },
+    },
+    MuiIconButton: {
+      defaultProps: {
+        size: 'medium',
+      },
+    },
   },
 });
+
+export const ICON_COLORS = {
+  // Status / semantic colors used across modules
+  status: {
+    created: 'text.secondary',
+    confirmed: 'info.main',
+    partiallyPaid: 'warning.main',
+    paid: 'primary.main',
+    dispatched: 'secondary.main',
+    delivered: 'success.main',
+    completed: 'success.main',
+    cancelled: 'error.main',
+    inactive: 'text.secondary',
+    active: 'success.main',
+    lowStock: 'warning.main',
+    outOfStock: 'error.main',
+    inStock: 'success.main',
+    planned: 'text.secondary',
+    loading: 'warning.main',
+  },
+  // Action icon colors
+  action: {
+    default: 'text.secondary',
+    primary: 'primary.main',
+    destructive: 'error.main',
+    navigate: 'primary.main',
+    highlight: 'secondary.main',
+  },
+};
 
 export default theme;

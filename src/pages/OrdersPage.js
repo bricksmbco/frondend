@@ -26,6 +26,7 @@ import {
   Add as AddIcon,
   Delete as DeleteIcon,
   Visibility as ViewIcon,
+  ShoppingCart as OrderIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -352,6 +353,7 @@ export const OrdersPage = () => {
           <Tooltip title="View details">
             <IconButton
               size="small"
+              color="primary"
               onClick={(e) => {
                 e.stopPropagation();
                 setViewOrder(params.row);
@@ -383,13 +385,16 @@ export const OrdersPage = () => {
     <Container maxWidth="xl" sx={{ py: 3 }}>
       {/* Page Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Orders
-          </Typography>
-          <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
-            Customer orders — total amount is computed from items: bricks × (rate per trolley ÷ bricks per trolley)
-          </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <OrderIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+          <Box>
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Orders
+            </Typography>
+            <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
+              Customer orders — total amount is computed from items: bricks × (rate per trolley ÷ bricks per trolley)
+            </Typography>
+          </Box>
         </Box>
         <Button
           variant="contained"
@@ -407,7 +412,7 @@ export const OrdersPage = () => {
         <Grid item xs={12} sm={4}>
           <Card>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Orders (server total)
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700 }}>{totalRows}</Typography>
@@ -417,7 +422,7 @@ export const OrdersPage = () => {
         <Grid item xs={12} sm={4}>
           <Card>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Open value (balance on this page)
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700 }}>
@@ -429,7 +434,7 @@ export const OrdersPage = () => {
         <Grid item xs={12} sm={4}>
           <Card>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Collected (received on this page)
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700 }}>

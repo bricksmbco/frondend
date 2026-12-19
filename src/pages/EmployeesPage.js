@@ -26,6 +26,8 @@ import {
   Add as AddIcon,
   Edit as EditIcon,
   Search as SearchIcon,
+  People as PeopleIcon,
+  Delete as DeleteIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -261,17 +263,28 @@ export const EmployeesPage = () => {
     {
       field: 'actions',
       headerName: 'Actions',
-      width: 100,
+      width: 120,
       sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', gap: 1 }}>
           <Tooltip title="Edit">
             <IconButton
               size="small"
+              color="primary"
               onClick={() => handleOpenDialog(params.row)}
               disabled={!hasEntitlement('EMPLOYEE_UPDATE')}
             >
               <EditIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Delete">
+            <IconButton
+              size="small"
+              color="error"
+              onClick={() => handleOpenDialog(params.row)}
+              disabled={!hasEntitlement('EMPLOYEE_DELETE')}
+            >
+              <DeleteIcon fontSize="small" />
             </IconButton>
           </Tooltip>
         </Box>
@@ -284,9 +297,12 @@ export const EmployeesPage = () => {
       {/* Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Employees
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+            <PeopleIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0 }}>
+              Employees
+            </Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
             Manage staff members, roles, and employment details
           </Typography>

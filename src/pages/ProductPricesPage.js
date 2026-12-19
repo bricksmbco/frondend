@@ -35,6 +35,7 @@ import {
   RemoveCircle as RemoveCircleIcon,
   ExpandMore as ExpandMoreIcon,
   ExpandLess as ExpandLessIcon,
+  Inventory as InventoryIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -275,7 +276,7 @@ export const ProductPricesPage = () => {
             </IconButton>
           </Tooltip>
           <Tooltip title="Edit Product">
-            <IconButton size="small" onClick={() => handleOpenProductDialog(params.row)} disabled={!hasEntitlement('PRODUCT_UPDATE')}>
+            <IconButton size="small" color="primary" onClick={() => handleOpenProductDialog(params.row)} disabled={!hasEntitlement('PRODUCT_UPDATE')}>
               <EditIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -299,7 +300,10 @@ export const ProductPricesPage = () => {
       {/* Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>Products & Prices</Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+            <InventoryIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0 }}>Products & Prices</Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
             Manage brick quality products and their pricing history
           </Typography>
@@ -426,7 +430,7 @@ export const ProductPricesPage = () => {
                         <TableCell align="right">
                           <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
                             <Tooltip title="Edit">
-                              <IconButton size="small" onClick={() => handleOpenPriceDialog(product, price)} disabled={!hasEntitlement('PRODUCT_PRICE_UPDATE')}>
+                              <IconButton size="small" color="primary" onClick={() => handleOpenPriceDialog(product, price)} disabled={!hasEntitlement('PRODUCT_PRICE_UPDATE')}>
                                 <EditIcon fontSize="small" />
                               </IconButton>
                             </Tooltip>
