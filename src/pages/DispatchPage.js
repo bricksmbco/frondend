@@ -47,7 +47,7 @@ const dispatchSchema = yup.object({
 });
 
 // Order states that still accept a new dispatch (mirrors DispatchService.create rules)
-const DISPATCHABLE_ORDER_STATUSES = ['CREATED', 'CONFIRMED', 'PARTIALLY_PAID', 'PAID'];
+const DISPATCHABLE_ORDER_STATUSES = ['CREATED', 'CONFIRMED', 'PARTIALLY_PAID', 'PAID', 'DISPATCHED'];
 
 const STATUS_COLORS = {
   PLANNED: 'default',
@@ -189,7 +189,17 @@ export const DispatchPage = () => {
   // ---- Dropdown option builders ----
 
   const dispatchableOrders = useMemo(
-    () => orders.filter((o) => DISPATCHABLE_ORDER_STATUSES.includes(o.status)),
+    () =>
+      orders.filter((o) => {
+        if (!DISPATCHABLE_ORDER_STATUSES.includes(o.status)) return false;
+        // Remaining room = ordered - delivered - in-flight; an order with no room
+        // (nothing left to plan) is excluded.
+        const ordered = Number(o.orderedBricks ?? 0);
+        if (ordered <= 0) return true; // no quantity data (legacy/zero-item) — let the user decide
+        const delivered = Number(o.deliveredBricks ?? 0);
+        const inFlight = Number(o.inFlightBricks ?? 0);
+        return ordered - delivered - inFlight > 0;
+      }),
     [orders]
   );
 
@@ -224,15 +234,37 @@ export const DispatchPage = () => {
   const prefillItemsFromOrder = useCallback(
     (order) => {
       const orderItems = order?.items || [];
+      // Multi-trip orders: prefill only what is left to deliver, split proportionally
+      // across the order's items (delivered + in-flight bricks are already on the road/in hands).
+      const ordered = Number(order?.orderedBricks ?? 0);
+      const delivered = Number(order?.deliveredBricks ?? 0);
+      const inFlight = Number(order?.inFlightBricks ?? 0); // authoritative from backend
+      const remaining = ordered > 0 ? Math.max(0, ordered - delivered - inFlight) : 0;
+      const hasRemaining = order?.status === 'DISPATCHED' && remaining > 0;
+      const orderTotal = orderItems.reduce((sum, oi) => sum + Number(oi.quantityBricks ?? 0), 0);
       return orderItems.map((oi, idx) => {
         const pid = oi.product?.id;
         const stockForProduct = stockRows.filter(
           (s) => (s.productId ?? s.product?.id) === pid && Number(s.quantityBricks ?? 0) > 0
         );
+        const baseQty = Number(oi.quantityBricks ?? 0);
+        let qty = baseQty;
+        if (hasRemaining) {
+          // Proportional share of what's left; last item absorbs the rounding remainder
+          if (idx === orderItems.length - 1) {
+            const allocatedSoFar = orderItems.slice(0, -1).reduce((sum, o) => {
+              const share = orderTotal > 0 ? Math.floor((Number(o.quantityBricks ?? 0) * remaining) / orderTotal) : 0;
+              return sum + share;
+            }, 0);
+            qty = Math.max(0, remaining - allocatedSoFar);
+          } else {
+            qty = orderTotal > 0 ? Math.floor((baseQty * remaining) / orderTotal) : 0;
+          }
+        }
         return {
           key: idx,
           productId: pid ?? '',
-          quantityBricks: oi.quantityBricks ?? '',
+          quantityBricks: qty,
           quantityTrolleys: oi.quantityTrolleys ?? '',
           locationId: stockForProduct.length ? stockForProduct[0].location?.id ?? '' : '',
         };
@@ -623,17 +655,30 @@ export const DispatchPage = () => {
                   select
                   required
                   error={!!errors.orderId}
-                  helperText={errors.orderId?.message || 'Only un-dispatched orders are listed'}
+                  helperText={errors.orderId?.message || 'Includes open orders and in-progress deliveries (multi-trip)'}
                   onChange={(e) => {
                     field.onChange(e);
                     handleOrderSelect(e.target.value);
                   }}
                 >
-                  {dispatchableOrders.map((o) => (
-                    <MenuItem key={o.id} value={String(o.id)}>
-                      {o.orderNumber} — {o.customer?.name || 'Unknown customer'} ({o.status})
-                    </MenuItem>
-                  ))}
+                  {dispatchableOrders.map((o) => {
+                    const ordered = Number(o.orderedBricks ?? 0);
+                    const delivered = Number(o.deliveredBricks ?? 0);
+                    const inFlight = Number(o.inFlightBricks ?? 0); // authoritative from backend
+                    const remaining = ordered > 0 ? Math.max(0, ordered - delivered - inFlight) : null;
+                    const remainingNote =
+                      o.status === 'DISPATCHED' && remaining != null
+                        ? remaining > 0
+                          ? ` · ${remaining.toLocaleString()} bricks left`
+                          : ' · fully delivered'
+                        : '';
+                    return (
+                      <MenuItem key={o.id} value={String(o.id)}>
+                        {o.orderNumber} — {o.customer?.name || 'Unknown customer'} ({o.status})
+                        {remainingNote}
+                      </MenuItem>
+                    );
+                  })}
                 </TextField>
               )}
             />

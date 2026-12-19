@@ -136,6 +136,7 @@ export const orderApi = {
   getById: (id) => api.get(`/orders/${id}`),
   updateStatus: (id, status) =>
     api.patch(`/orders/${id}/status`, null, { params: { status } }),
+  delete: (id) => api.delete(`/orders/${id}`),
 };
 
 // Payment APIs

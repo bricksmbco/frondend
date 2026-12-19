@@ -161,12 +161,12 @@ export const VehiclesPage = () => {
   }, [loadVehicles]);
 
   const loadExpenses = useCallback(async () => {
-    if (!selectedVehicle) return;
+    if (!selectedVehicle?.id) return;
     try {
       setExpenseLoading(true);
       const [expenseResponse, summaryResponse] = await Promise.all([
-        vehicleApi.getExpenses(selectedVehicle, expensePagination.page, expensePagination.pageSize),
-        vehicleApi.getExpenseSummary(selectedVehicle),
+        vehicleApi.getExpenses(selectedVehicle.id, expensePagination.page, expensePagination.pageSize),
+        vehicleApi.getExpenseSummary(selectedVehicle.id),
       ]);
       setExpenses(expenseResponse.data.data.content || []);
       setSummary(summaryResponse.data.data);
@@ -272,10 +272,10 @@ export const VehiclesPage = () => {
   // ================= Expense create =================
 
   const onExpenseSubmit = async (data) => {
-    if (!selectedVehicle) return;
+    if (!selectedVehicle?.id) return;
     try {
       setExpenseLoading(true);
-      await vehicleApi.createExpense(selectedVehicle, {
+      await vehicleApi.createExpense(selectedVehicle.id, {
         expenseDate: data.expenseDate,
         expenseType: data.expenseType,
         amount: parseFloat(data.amount),
