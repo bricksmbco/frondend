@@ -32,7 +32,7 @@ import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useSnackbar } from 'notistack';
 import { useAuth } from '../contexts/AuthContext';
-import { orderApi, customerApi, productApi } from '../services/api';
+import { orderApi, customerApi, productApi, inventoryApi } from '../services/api';
 
 const orderSchema = yup.object({
   orderNumber: yup.string().required('Order number is required').max(50),
@@ -84,6 +84,7 @@ export const OrdersPage = () => {
   // Reference data
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
+  const [stockRows, setStockRows] = useState([]);
 
   // Create dialog
   const [openDialog, setOpenDialog] = useState(false);
@@ -135,6 +136,12 @@ export const OrdersPage = () => {
     try {
       const prodRes = await productApi.getAll({ activeOnly: true });
       setProducts(prodRes.data?.data || []);
+    } catch (error) {
+      // Non-critical
+    }
+    try {
+      const stockRes = await inventoryApi.getStocks(0, 200);
+      setStockRows(stockRes.data?.data?.content || []);
     } catch (error) {
       // Non-critical
     }
@@ -230,12 +237,19 @@ export const OrdersPage = () => {
         orderDate: data.orderDate,
         remarks: data.remarks || null,
         // totalAmount is NOT sent — the backend computes it as Σ bricks × (rate ÷ bricksPerTrolley)
-        items: itemRows.map((r) => ({
-          productId: Number(r.productId),
-          quantityBricks: Number(r.quantityBricks),
-          quantityTrolleys: r.quantityTrolleys !== '' ? Number(r.quantityTrolleys) : null,
-          ratePerTrolley: Number(r.ratePerTrolley),
-        })),
+        items: itemRows.map((r) => {
+          const product = products.find((p) => String(p.id) === String(r.productId));
+          const bpt = product?.bricksPerTrolley ?? DEFAULT_BRICKS_PER_TROLLEY;
+          const computedTrolleys = r.quantityBricks !== '' && r.quantityBricks !== null
+            ? Number((Number(r.quantityBricks) / bpt).toFixed(2))
+            : null;
+          return {
+            productId: Number(r.productId),
+            quantityBricks: Number(r.quantityBricks),
+            quantityTrolleys: computedTrolleys,
+            ratePerTrolley: Number(r.ratePerTrolley),
+          };
+        }),
       });
       enqueueSnackbar('Order created successfully', { variant: 'success' });
       handleCloseDialog();
@@ -473,7 +487,7 @@ export const OrdersPage = () => {
                       label="Order Number"
                       required
                       error={!!errors.orderNumber}
-                      helperText={errors.orderNumber?.message}
+                      helperText={errors.orderNumber?.message || 'Auto-generated; editable if you use your own scheme'}
                     />
                   )}
                 />
@@ -489,13 +503,14 @@ export const OrdersPage = () => {
                       select
                       required
                       error={!!errors.customerId}
-                      helperText={errors.customerId?.message || (customers.length ? '' : 'No active customers found')}
+                      helperText={errors.customerId?.message || (customers.length === 0 ? 'Loading customers…' : 'No active customers found')}
                     >
                       {customers.map((c) => (
                         <MenuItem key={c.id} value={String(c.id)}>
                           {c.customerCode} — {c.name}
                         </MenuItem>
                       ))}
+                      {customers.length === 0 && <MenuItem disabled value="">Loading…</MenuItem>}
                     </TextField>
                   )}
                 />
@@ -538,64 +553,93 @@ export const OrdersPage = () => {
                 </Typography>
               )}
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                {itemRows.map((row, idx) => (
-                  <Grid container key={row.key} spacing={1} alignItems="center">
-                    <Grid item xs={12} sm={4}>
-                      <Select
-                        fullWidth
-                        size="small"
-                        value={row.productId}
-                        onChange={(e) => handleProductSelect(idx, e.target.value)}
-                        label="Product"
-                      >
-                        <MenuItem value="">Select product…</MenuItem>
-                        {products.map((p) => (
-                          <MenuItem key={p.id} value={String(p.id)}>
-                            {p.name} ({p.bricksPerTrolley ?? DEFAULT_BRICKS_PER_TROLLEY}/trolley)
-                            {p.currentPricePerTrolley != null ? ` · ₹${p.currentPricePerTrolley}/trolley` : ''}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </Grid>
-                    <Grid item xs={4} sm={2.5}>
-                      <TextField
-                        fullWidth
-                        size="small"
-                        type="number"
-                        min={1}
-                        value={row.quantityBricks}
-                        onChange={(e) => updateItemRow(idx, { quantityBricks: e.target.value })}
-                        placeholder="Bricks"
-                        label="Bricks"
-                        required
-                      />
-                    </Grid>
-                    <Grid item xs={4} sm={2.5}>
-                      <TextField
-                        fullWidth
-                        size="small"
-                        type="number"
-                        min={0}
-                        value={row.ratePerTrolley}
-                        onChange={(e) => updateItemRow(idx, { ratePerTrolley: e.target.value })}
-                        placeholder="Rate/trolley"
-                        label="Rate per trolley (₹)"
-                        required
-                        helperText="Auto-filled from current price"
-                      />
-                    </Grid>
-                    <Grid item xs={3} sm={2}>
-                      <Typography variant="body2" sx={{ pl: 1 }}>
-                        = ₹{itemAmounts[idx]?.toLocaleString()}
-                      </Typography>
-                    </Grid>
-                    <Grid item xs={1} sm={0.5} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <IconButton size="small" color="error" onClick={() => removeItemRow(idx)} aria-label="Remove item">
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </Grid>
-                  </Grid>
-                ))}
+                {itemRows.map((row, idx) => {
+                  const product = products.find((p) => String(p.id) === String(row.productId));
+                  const bpt = product?.bricksPerTrolley ?? DEFAULT_BRICKS_PER_TROLLEY;
+                  const computedTrolleys = row.quantityBricks !== '' && row.quantityBricks !== null
+                    ? Number((Number(row.quantityBricks) / bpt).toFixed(2))
+                    : '';
+                  const availableStock = product
+                    ? stockRows
+                        .filter((s) => (s.productId ?? s.product?.id) === product.id)
+                        .reduce((sum, s) => sum + Number(s.quantityBricks ?? 0), 0)
+                    : 0;
+                  return (
+                    <Paper key={row.key} elevation={1} sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                      <Grid container spacing={2} alignItems="flex-end">
+                        <Grid item xs={12} sm={4}>
+                          <Select
+                            fullWidth
+                            size="small"
+                            value={row.productId}
+                            onChange={(e) => handleProductSelect(idx, e.target.value)}
+                            label="Product"
+                          >
+                            <MenuItem value="">Select product…</MenuItem>
+                            {products.map((p) => (
+                              <MenuItem key={p.id} value={String(p.id)}>
+                                {p.name} ({p.bricksPerTrolley ?? DEFAULT_BRICKS_PER_TROLLEY}/trolley)
+                                {p.currentPricePerTrolley != null ? ` · ₹${p.currentPricePerTrolley}/trolley` : ''}
+                                {availableStock > 0 ? ` · ${availableStock.toLocaleString()} avail` : ' · out of stock'}
+                              </MenuItem>
+                            ))}
+                          </Select>
+                        </Grid>
+                        <Grid item xs={6} sm={2}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            type="number"
+                            min={1}
+                            value={row.quantityBricks}
+                            onChange={(e) => updateItemRow(idx, { quantityBricks: e.target.value })}
+                            placeholder="Bricks"
+                            label="Bricks"
+                            required
+                          />
+                        </Grid>
+                        <Grid item xs={6} sm={2}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            type="number"
+                            value={computedTrolleys}
+                            disabled
+                            label="Trolleys (calc)"
+                            InputProps={{ style: { backgroundColor: 'rgba(0,0,0,0.04)' } }}
+                          />
+                        </Grid>
+                        <Grid item xs={6} sm={2}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            type="number"
+                            min={0}
+                            step={0.01}
+                            value={row.ratePerTrolley}
+                            onChange={(e) => updateItemRow(idx, { ratePerTrolley: e.target.value })}
+                            placeholder="Rate/trolley"
+                            label="Rate per trolley (₹)"
+                            required
+                          />
+                        </Grid>
+                        <Grid item xs={6} sm={1} sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-end', minHeight: 56 }}>
+                          <IconButton size="small" color="error" onClick={() => removeItemRow(idx)} aria-label="Remove item" sx={{ mt: 1 }}>
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Grid>
+                      </Grid>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 0.5, borderTop: 1, borderColor: 'divider' }}>
+                        <Typography variant="caption" color="text.secondary">
+                          {product ? `₹${Number(product.currentPricePerTrolley || 0).toLocaleString()}/trolley ÷ ${bpt} = ₹${(Number(product.currentPricePerTrolley || 0) / bpt).toFixed(2)}/brick` : ''}
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          = ₹{itemAmounts[idx]?.toLocaleString()}
+                        </Typography>
+                      </Box>
+                    </Paper>
+                  );
+                })}
               </Box>
               {itemRows.length > 0 && (
                 <Box sx={{ mt: 1.5, display: 'flex', justifyContent: 'flex-end', gap: 2, alignItems: 'baseline' }}>
