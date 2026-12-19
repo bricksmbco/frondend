@@ -255,7 +255,7 @@ export const ProductPricesPage = () => {
       headerName: 'Status',
       width: 100,
       renderCell: (params) => (
-        <Chip label={params.value ? 'Active' : 'Inactive'} color={STATUS_COLORS[params.value]} size="small" />
+        <Chip label={params.value ? 'Active' : 'Inactive'} color={STATUS_COLORS[params.value] || 'default'} size="small" />
       ),
     },
     {

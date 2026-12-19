@@ -123,7 +123,7 @@ export const LoginPage = () => {
                   <IconButton
                     onClick={togglePasswordVisibility}
                     edge="end"
-                    color="action"
+                    color="inherit"
                     disabled={loading}
                     aria-label={passwordVisible ? 'Hide password' : 'Show password'}
                   >

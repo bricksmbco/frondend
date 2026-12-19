@@ -323,7 +323,7 @@ export const OrdersPage = () => {
             <Typography variant="body2" sx={{ fontWeight: 600 }}>
               {delivered.toLocaleString()} / {ordered.toLocaleString()}
             </Typography>
-            <Typography variant="caption" color={remaining === 0 ? 'success.main' : 'text.secondary'}>
+            <Typography variant="caption" sx={{ color: remaining === 0 ? 'success.main' : 'text.secondary' }}>
               {remaining === 0 ? 'Fully delivered' : `${remaining.toLocaleString()} bricks left`}
             </Typography>
           </Box>
