@@ -30,6 +30,7 @@ import {
   Delete as DeleteIcon,
   Search as SearchIcon,
   TrendingUp as TrendingUpIcon,
+  Factory as FactoryIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -260,6 +261,7 @@ export const ProductionPage = () => {
           <Tooltip title="Edit">
             <IconButton
               size="small"
+              color="primary"
               onClick={() => handleOpenDialog(params.row)}
               disabled={!hasEntitlement('PRODUCTION_UPDATE')}
             >
@@ -269,6 +271,7 @@ export const ProductionPage = () => {
           <Tooltip title="Delete">
             <IconButton
               size="small"
+              color="error"
               onClick={() => handleDelete(params.id)}
               disabled={!hasEntitlement('PRODUCTION_UPDATE')}
             >
@@ -285,9 +288,12 @@ export const ProductionPage = () => {
       {/* Page Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Production
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+            <FactoryIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0 }}>
+              Production
+            </Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary, fontWeight: 500 }}>
             Monitor and manage production batches
           </Typography>
@@ -308,7 +314,7 @@ export const ProductionPage = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Total Planned
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700 }}>
@@ -320,7 +326,7 @@ export const ProductionPage = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Total Produced
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700 }}>
@@ -332,7 +338,7 @@ export const ProductionPage = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card sx={{ border: `2px solid ${theme.palette.primary.main}` }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Production Efficiency
               </Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -347,7 +353,7 @@ export const ProductionPage = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 In Progress
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700 }}>

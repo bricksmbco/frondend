@@ -33,6 +33,7 @@ import {
   Edit as EditIcon,
   ExpandMore as ExpandMoreIcon,
   ExpandLess as ExpandLessIcon,
+  AdminPanelSettings as RoleIcon,
 } from '@mui/icons-material';
 import { DataGrid } from '@mui/x-data-grid';
 import { useSnackbar } from 'notistack';
@@ -221,6 +222,7 @@ export const RolesPage = () => {
             size="small"
             onClick={() => openEditDialog(params.row)}
             disabled={!canManage}
+            color="primary"
           >
             <EditIcon fontSize="small" />
           </IconButton>
@@ -232,13 +234,16 @@ export const RolesPage = () => {
   return (
     <Container maxWidth="xl" sx={{ py: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2 }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Roles
-          </Typography>
-          <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
-            Manage permission bundles — a role is a named set of entitlements
-          </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <RoleIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+          <Box>
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Roles
+            </Typography>
+            <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
+              Manage permission bundles — a role is a named set of entitlements
+            </Typography>
+          </Box>
         </Box>
         <Button
           variant="contained"

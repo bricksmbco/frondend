@@ -28,6 +28,7 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   Search as SearchIcon,
+  Storefront as SuppliersIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -265,6 +266,7 @@ export const SuppliersPage = () => {
           <Tooltip title="Edit">
             <IconButton
               size="small"
+              color="primary"
               onClick={() => handleOpenDialog(params.row)}
               disabled={!hasEntitlement('SUPPLIER_UPDATE')}
             >
@@ -291,9 +293,12 @@ export const SuppliersPage = () => {
       {/* Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Suppliers
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <SuppliersIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Suppliers
+            </Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
             Manage suppliers and vendors
           </Typography>

@@ -37,6 +37,16 @@ import {
   TrendingUp as TrendingUpIcon,
 } from '@mui/icons-material';
 
+// Chart color palette - theme-aware
+const CHART_COLORS = {
+  primary: '#6366f1',
+  success: '#10b981',
+  warning: '#f59e0b',
+  error: '#ef4444',
+  info: '#06b6d4',
+  secondary: '#8b5cf6',
+};
+
 const SALES_DATA = [
   { month: 'Jan', sales: 65000, collection: 55000, expenses: 20000 },
   { month: 'Feb', sales: 78000, collection: 62000, expenses: 24000 },
@@ -50,10 +60,10 @@ const SALES_DATA = [
 ];
 
 const QUALITY_DATA = [
-  { name: 'Quality 1', value: 70, fill: '#10b981' },
-  { name: 'Quality 2', value: 20, fill: '#3b82f6' },
-  { name: 'Quality 3', value: 7, fill: '#f59e0b' },
-  { name: 'Rejected', value: 3, fill: '#ef4444' },
+  { name: 'Quality 1', value: 70, fill: CHART_COLORS.success },
+  { name: 'Quality 2', value: 20, fill: CHART_COLORS.primary },
+  { name: 'Quality 3', value: 7, fill: CHART_COLORS.warning },
+  { name: 'Rejected', value: 3, fill: CHART_COLORS.error },
 ];
 
 const PRODUCT_SALES = [
@@ -71,9 +81,9 @@ const DEPARTMENT_PERFORMANCE = [
 ];
 
 const PAYMENT_STATUS = [
-  { status: 'Paid', value: 65, fill: '#10b981' },
-  { status: 'Pending', value: 25, fill: '#f59e0b' },
-  { status: 'Overdue', value: 10, fill: '#ef4444' },
+  { status: 'Paid', value: 65, fill: CHART_COLORS.success },
+  { status: 'Pending', value: 25, fill: CHART_COLORS.warning },
+  { status: 'Overdue', value: 10, fill: CHART_COLORS.error },
 ];
 
 export const ReportsPage = () => {
@@ -195,7 +205,7 @@ export const ReportsPage = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Total Sales
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
@@ -214,10 +224,10 @@ export const ReportsPage = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Total Collection
               </Typography>
-              <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
+              <Typography variant="h5" sx={{ fontWeight: 700, mb: 1, color: theme.palette.success.main }}>
                 ₹13,45,000
               </Typography>
               <Typography variant="caption" sx={{ color: theme.palette.text.secondary }}>
@@ -230,10 +240,10 @@ export const ReportsPage = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Total Expenses
               </Typography>
-              <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
+              <Typography variant="h5" sx={{ fontWeight: 700, mb: 1, color: theme.palette.warning.main }}>
                 ₹3,99,000
               </Typography>
               <Typography variant="caption" sx={{ color: theme.palette.text.secondary }}>
@@ -267,33 +277,33 @@ export const ReportsPage = () => {
         </Typography>
         <ResponsiveContainer width="100%" height={isMobile ? 250 : 350}>
           <LineChart data={SALES_DATA}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="month" />
-            <YAxis />
+            <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.divider} />
+            <XAxis dataKey="month" tick={{ fill: theme.palette.text.secondary }} />
+            <YAxis tick={{ fill: theme.palette.text.secondary }} />
             <Tooltip />
             <Legend />
             <Line
               type="monotone"
               dataKey="sales"
-              stroke={theme.palette.primary.main}
+              stroke={CHART_COLORS.primary}
               strokeWidth={2}
-              dot={{ fill: theme.palette.primary.main, r: 4 }}
+              dot={{ fill: CHART_COLORS.primary, r: 4 }}
               name="Sales"
             />
             <Line
               type="monotone"
               dataKey="collection"
-              stroke={theme.palette.success.main}
+              stroke={CHART_COLORS.success}
               strokeWidth={2}
-              dot={{ fill: theme.palette.success.main, r: 4 }}
+              dot={{ fill: CHART_COLORS.success, r: 4 }}
               name="Collection"
             />
             <Line
               type="monotone"
               dataKey="expenses"
-              stroke={theme.palette.warning.main}
+              stroke={CHART_COLORS.warning}
               strokeWidth={2}
-              dot={{ fill: theme.palette.warning.main, r: 4 }}
+              dot={{ fill: CHART_COLORS.warning, r: 4 }}
               name="Expenses"
             />
           </LineChart>
@@ -338,11 +348,11 @@ export const ReportsPage = () => {
             </Typography>
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={PRODUCT_SALES}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="product" />
-                <YAxis />
+                <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.divider} />
+                <XAxis dataKey="product" tick={{ fill: theme.palette.text.secondary }} />
+                <YAxis tick={{ fill: theme.palette.text.secondary }} />
                 <Tooltip />
-                <Bar dataKey="value" fill={theme.palette.primary.main} name="Sales" />
+                <Bar dataKey="value" fill={CHART_COLORS.primary} name="Sales" />
               </BarChart>
             </ResponsiveContainer>
           </Paper>
@@ -359,13 +369,13 @@ export const ReportsPage = () => {
             </Typography>
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={DEPARTMENT_PERFORMANCE}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="department" />
-                <YAxis />
+                <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.divider} />
+                <XAxis dataKey="department" tick={{ fill: theme.palette.text.secondary }} />
+                <YAxis tick={{ fill: theme.palette.text.secondary }} />
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="efficiency" fill={theme.palette.primary.main} name="Efficiency %" />
-                <Bar dataKey="target" fill={theme.palette.success.main} name="Target %" />
+                <Bar dataKey="efficiency" fill={CHART_COLORS.primary} name="Efficiency %" />
+                <Bar dataKey="target" fill={CHART_COLORS.success} name="Target %" />
               </BarChart>
             </ResponsiveContainer>
           </Paper>

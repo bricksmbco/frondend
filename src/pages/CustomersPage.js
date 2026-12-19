@@ -28,6 +28,7 @@ import {
   CheckCircle as CheckCircleIcon,
   RemoveCircle as RemoveCircleIcon,
   List as ListIcon,
+  People as PeopleIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -227,6 +228,7 @@ export const CustomersPage = () => {
           <Tooltip title="View">
             <IconButton
               size="small"
+              color="primary"
               onClick={() => handleOpenDialog(params.row)}
               disabled={!hasEntitlement('CUSTOMER_UPDATE')}
             >
@@ -236,6 +238,7 @@ export const CustomersPage = () => {
           <Tooltip title="Edit">
             <IconButton
               size="small"
+              color="primary"
               onClick={() => handleOpenDialog(params.row)}
               disabled={!hasEntitlement('CUSTOMER_UPDATE')}
             >
@@ -271,9 +274,12 @@ export const CustomersPage = () => {
     <Container maxWidth="xl" sx={{ py: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Customers
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+            <PeopleIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0 }}>
+              Customers
+            </Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
             Manage customer information and details
           </Typography>
@@ -314,7 +320,7 @@ export const CustomersPage = () => {
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
           InputProps={{
-            startAdornment: <SearchIcon sx={{ mr: 1, color: theme.palette.text.secondary }} />
+            startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />
           }}
           size="small"
         />

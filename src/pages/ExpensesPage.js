@@ -28,6 +28,7 @@ import {
   Cancel as CancelIcon,
   PictureAsPdf as PdfIcon,
   FileDownload as DownloadIcon,
+  ReceiptLong as ReceiptIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -221,9 +222,12 @@ export const ExpensesPage = () => {
     <Container maxWidth="xl" sx={{ py: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Expenses
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+            <ReceiptIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0 }}>
+              Expenses
+            </Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
             Track and manage all business expenses
           </Typography>
@@ -305,12 +309,12 @@ export const ExpensesPage = () => {
           <Grid item xs={12} sm={6} md={3}>
             <Box sx={{ display: 'flex', gap: 1 }}>
               <Tooltip title="Export PDF">
-                <IconButton size="small">
+                <IconButton size="small" color="primary">
                   <PdfIcon />
                 </IconButton>
               </Tooltip>
               <Tooltip title="Export Excel">
-                <IconButton size="small">
+                <IconButton size="small" color="primary">
                   <DownloadIcon />
                 </IconButton>
               </Tooltip>

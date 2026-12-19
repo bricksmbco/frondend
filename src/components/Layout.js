@@ -29,6 +29,8 @@ import {
   Settings as SettingsIcon,
   AccountCircle as ProfileIcon,
   DirectionsCar as CoalIcon,
+  DirectionsBus as VehicleIcon,
+  People as DriverIcon,
   Receipt as ExpenseIcon,
   Home as RentIcon,
   Backup as BackupIcon,
@@ -59,6 +61,8 @@ const menuItems = [
   { label: 'Payments', icon: <PaymentIcon />, path: '/payments', entitlement: 'PAYMENT_VIEW' },
   { label: 'Capital Investment', icon: <MoneyIcon />, path: '/capital', entitlement: 'PAYMENT_VIEW' },
   { label: 'Dispatch', icon: <DispatchIcon />, path: '/dispatch', entitlement: 'DISPATCH_VIEW' },
+  { label: 'Vehicles', icon: <VehicleIcon />, path: '/vehicles', entitlement: 'VEHICLE_VIEW' },
+  { label: 'Drivers', icon: <DriverIcon />, path: '/drivers', entitlement: 'DRIVER_VIEW' },
   { label: 'Reports', icon: <SettingsIcon />, path: '/reports', entitlement: 'REPORT_VIEW' },
   { label: 'Backup & Restore', icon: <BackupIcon />, path: '/backup', entitlement: 'DB_BACKUP' },
 ];
@@ -132,7 +136,7 @@ export const Layout = ({ children }) => {
               }}
             />
             <Box>
-              <Box sx={{ fontSize: '1.25rem', fontWeight: 700, color: '#fff' }}>
+              <Box sx={{ fontSize: '1.25rem', fontWeight: 700, color: theme.palette.primary.contrastText }}>
                 Brick Kiln
               </Box>
               <Box sx={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.7)' }}>
@@ -241,7 +245,12 @@ export const Layout = ({ children }) => {
               <ListItemIcon
                 sx={{
                   minWidth: 40,
-                  color: 'inherit',
+                  color: location.pathname.startsWith(item.path)
+                    ? theme.palette.secondary.light
+                    : 'rgba(255,255,255,0.9)',
+                  '&:hover': {
+                    color: 'rgba(255,255,255,1)',
+                  },
                 }}
               >
                 {item.icon}

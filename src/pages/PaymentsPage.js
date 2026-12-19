@@ -26,6 +26,7 @@ import {
   Add as AddIcon,
   Search as SearchIcon,
   Visibility as ViewIcon,
+  Payments as PaymentIcon,
 } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
@@ -299,6 +300,7 @@ export const PaymentsPage = () => {
         <Tooltip title="View">
           <IconButton
             size="small"
+            color="primary"
             onClick={() => handleViewPayment(params.row)}
           >
             <ViewIcon fontSize="small" />
@@ -313,9 +315,12 @@ export const PaymentsPage = () => {
       {/* Page Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Payments
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+            <PaymentIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0 }}>
+              Payments
+            </Typography>
+          </Box>
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
             Track incoming payments and advances
           </Typography>
@@ -336,7 +341,7 @@ export const PaymentsPage = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card sx={{ border: `2px solid ${theme.palette.primary.main}` }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Total Payments
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.primary.main }}>
@@ -348,7 +353,7 @@ export const PaymentsPage = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card sx={{ border: `2px solid ${theme.palette.success.main}` }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Completed
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.success.main }}>
@@ -360,7 +365,7 @@ export const PaymentsPage = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card sx={{ border: `2px solid ${theme.palette.warning.main}` }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 Pending
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.warning.main }}>
@@ -370,12 +375,12 @@ export const PaymentsPage = () => {
           </Card>
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
-          <Card>
+          <Card sx={{ border: `2px solid ${theme.palette.info.main}` }}>
             <CardContent>
-              <Typography color="textSecondary" gutterBottom>
+              <Typography color="text.secondary" gutterBottom>
                 This Month
               </Typography>
-              <Typography variant="h5" sx={{ fontWeight: 700 }}>
+              <Typography variant="h5" sx={{ fontWeight: 700, color: theme.palette.info.main }}>
                 {payments.filter(p => {
                   const d = new Date(p.paymentDate);
                   const now = new Date();

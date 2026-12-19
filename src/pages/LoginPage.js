@@ -9,12 +9,14 @@ import {
   Alert,
   CircularProgress,
   useTheme,
+  IconButton,
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useForm } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
+import { Visibility as VisibilityIcon, VisibilityOff as VisibilityOffIcon } from '@mui/icons-material';
 
 const loginSchema = yup.object({
   username: yup.string().required('Username is required'),
@@ -25,9 +27,13 @@ export const LoginPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
   const { login, loading, error } = useAuth();
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const { register, handleSubmit, formState: { errors }, watch, setValue } = useForm({
     resolver: yupResolver(loginSchema),
+    defaultValues: { passwordVisible: false },
   });
+
+  const passwordVisible = watch('passwordVisible');
+  const togglePasswordVisibility = () => setValue('passwordVisible', !passwordVisible);
 
   const onSubmit = async (data) => {
     const success = await login(data.username, data.password);
@@ -106,12 +112,25 @@ export const LoginPage = () => {
             <TextField
               fullWidth
               label="Password"
-              type="password"
+              type={passwordVisible ? 'text' : 'password'}
               {...register('password')}
               error={!!errors.password}
               helperText={errors.password?.message}
               sx={{ mb: 3 }}
               disabled={loading}
+              InputProps={{
+                endAdornment: (
+                  <IconButton
+                    onClick={togglePasswordVisibility}
+                    edge="end"
+                    color="action"
+                    disabled={loading}
+                    aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+                  >
+                    {passwordVisible ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
+                  </IconButton>
+                ),
+              }}
             />
 
             <Button

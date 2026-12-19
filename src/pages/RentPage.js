@@ -564,7 +564,7 @@ export const RentPage = () => {
             </IconButton>
           </Tooltip>
           <Tooltip title="Edit">
-            <IconButton size="small" onClick={() => handleOpenDialog(params.row)}>
+            <IconButton size="small" onClick={() => handleOpenDialog(params.row)} color="primary">
               <EditIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -588,13 +588,16 @@ export const RentPage = () => {
     <Container maxWidth="xl" sx={{ py: 3 }}>
       {/* ── Page Header ── */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 3, gap: 2, flexDirection: isMobile ? 'column' : 'row' }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Rent Management
-          </Typography>
-          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            Manage land rent and chimney rent records with document tracking
-          </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <HomeIcon sx={{ fontSize: '2rem', color: theme.palette.primary.main }} />
+          <Box>
+            <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Rent Management
+            </Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              Manage land rent and chimney rent records with document tracking
+            </Typography>
+          </Box>
         </Box>
         <Button
           variant="contained"
